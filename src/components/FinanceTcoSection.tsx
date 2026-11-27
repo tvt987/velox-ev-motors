@@ -6,6 +6,8 @@ import type {
   AutoLoanResult,
   ComputedBuildSpec,
   Currency,
+  FleetLeasingInput,
+  FleetLeasingResult,
   Language,
   TcoInput,
   TcoResult,
@@ -13,7 +15,7 @@ import type {
   TradeInInput,
   TradeInValuationResult,
 } from '../types/velox';
-import { IconBolt, IconCheck, IconTradeIn } from './Icons';
+import { IconBolt, IconCheck, IconDownload, IconFleet, IconTradeIn } from './Icons';
 
 interface FinanceTcoSectionProps {
   spec: ComputedBuildSpec;
@@ -23,15 +25,21 @@ interface FinanceTcoSectionProps {
   tradeIn: TradeInValuationResult;
   loanInput: AutoLoanInput;
   loan: AutoLoanResult;
+  fleetInput: FleetLeasingInput;
+  fleet: FleetLeasingResult;
   lang: Language;
   currency: Currency;
   t: TranslationDict;
   onUpdateTcoInput: (patch: Partial<TcoInput>) => void;
   onUpdateTradeInInput: (patch: Partial<TradeInInput>) => void;
   onUpdateLoanInput: (patch: Partial<AutoLoanInput>) => void;
+  onUpdateFleetInput: (patch: Partial<FleetLeasingInput>) => void;
+  onExportQuoteJson: () => void;
+  onExportFleetCsv: () => void;
 }
 
 const LOAN_TERMS = [24, 36, 48, 60, 84] as const;
+const LEASE_TERMS: Array<FleetLeasingInput['leaseTermMonths']> = [24, 36, 48, 60];
 
 export function FinanceTcoSection({
   spec,
@@ -41,12 +49,17 @@ export function FinanceTcoSection({
   tradeIn,
   loanInput,
   loan,
+  fleetInput,
+  fleet,
   lang,
   currency,
   t,
   onUpdateTcoInput,
   onUpdateTradeInInput,
   onUpdateLoanInput,
+  onUpdateFleetInput,
+  onExportQuoteJson,
+  onExportFleetCsv,
 }: FinanceTcoSectionProps) {
   const maxSeriesVal = Math.max(
     1,
@@ -736,6 +749,192 @@ export function FinanceTcoSection({
                   <span className="font-mono-tech font-bold text-[var(--ink)]">
                     {formatCurrency(loan.totalPayableVnd, currency)}
                   </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Corporate Fleet & Executive EV Leasing ROI Panel (1-20 Vehicles + UTF-8 BOM Quote Export) */}
+        <div
+          id="fleet-leasing"
+          data-testid="fleet-leasing-panel"
+          className="mt-6 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 sm:p-6"
+        >
+          <div className="mb-5 flex flex-col gap-3 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <div className="mb-1 inline-flex items-center gap-2 font-mono-tech text-[11px] font-semibold tracking-[0.16em] text-[var(--lime)] uppercase">
+                <IconFleet className="h-3.5 w-3.5" />
+                {t.fleet.eyebrow}
+              </div>
+              <h3 className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl">
+                {t.fleet.title}
+              </h3>
+              <p className="mt-1 max-w-2xl text-xs text-[var(--ink-secondary)]">
+                {t.fleet.subtitle}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="btn-export-quote-json"
+                onClick={onExportQuoteJson}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--cobalt)] px-3.5 py-2 font-mono-tech text-xs font-semibold text-white transition-colors hover:bg-[var(--cobalt-bright)] cursor-pointer"
+              >
+                <IconDownload className="h-3.5 w-3.5" />
+                {t.fleet.exportJsonBtn}
+              </button>
+              <button
+                type="button"
+                data-testid="btn-export-quote-csv"
+                onClick={onExportFleetCsv}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3.5 py-2 font-mono-tech text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
+              >
+                <IconDownload className="h-3.5 w-3.5 text-[var(--lime)]" />
+                {t.fleet.exportCsvBtn}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Left: Fleet Controls */}
+            <div className="space-y-4 lg:col-span-5">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <label
+                    htmlFor="fleet-size-slider"
+                    className="font-semibold text-[var(--ink)]"
+                  >
+                    {t.fleet.fleetSizeLabel}
+                  </label>
+                  <span
+                    data-testid="fleet-size-readout"
+                    className="font-mono-tech text-sm font-bold text-[var(--lime)]"
+                  >
+                    {fleet.fleetSize} {t.fleet.vehiclesUnit}
+                  </span>
+                </div>
+                <input
+                  id="fleet-size-slider"
+                  data-testid="fleet-size-slider"
+                  type="range"
+                  min={1}
+                  max={20}
+                  step={1}
+                  value={fleetInput.fleetSize}
+                  onChange={(e) => onUpdateFleetInput({ fleetSize: Number(e.target.value) })}
+                  className="velox-slider"
+                />
+                <div className="mt-1.5 flex items-center justify-between font-mono-tech text-[10px] text-[var(--muted)]">
+                  <span>1–2 (0%) • 3–5 (3%) • 6–10 (5.5%) • 11–20 (8%)</span>
+                  <span className="rounded bg-[var(--lime-soft)] px-1.5 py-0.5 font-bold text-[var(--lime)]">
+                    -{fleet.volumeDiscountPct}% {t.fleet.volumeDiscountBadge}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-xs font-semibold text-[var(--ink)]">
+                  {t.fleet.leaseTermLabel}
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {LEASE_TERMS.map((months) => {
+                    const active = fleetInput.leaseTermMonths === months;
+                    return (
+                      <button
+                        key={months}
+                        type="button"
+                        data-testid={`fleet-term-${months}`}
+                        aria-pressed={active}
+                        onClick={() => onUpdateFleetInput({ leaseTermMonths: months })}
+                        className={`rounded-lg border py-2 font-mono-tech text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt)] text-white'
+                            : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {months}m
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--muted)]">{t.fleet.fleetCapex}</span>
+                  <span className="font-mono-tech font-bold text-[var(--ink)]">
+                    {formatCurrency(fleet.fleetGrossCapexVnd, currency, true)}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-center justify-between">
+                  <span className="text-[var(--muted)]">{t.fleet.totalFleetMonthly}</span>
+                  <span className="font-mono-tech font-bold text-cyan-400">
+                    {formatCurrency(fleet.totalFleetMonthlyLeaseVnd, currency)}/mo
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Fleet ROI Telemetry Cards */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
+              <div className="rounded-xl border border-[var(--cobalt)]/50 bg-[var(--cobalt-soft)] p-4">
+                <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-[var(--ink-secondary)] uppercase">
+                  {t.fleet.monthlyLeasePerCar}
+                </div>
+                <div
+                  data-testid="fleet-monthly-per-car"
+                  className="mt-1 font-mono-tech text-2xl font-bold text-[var(--ink)]"
+                >
+                  {formatCurrency(fleet.monthlyLeasePerVehicleVnd, currency)}
+                  <span className="ml-1 text-xs font-normal text-[var(--muted)]">/mo</span>
+                </div>
+                <div className="mt-2 border-t border-[var(--border)]/60 pt-2 font-mono-tech text-[11px] text-[var(--lime)]">
+                  {t.fleet.effectiveNetMonthly}:{' '}
+                  <strong>
+                    {formatCurrency(fleet.effectiveNetMonthlyLeasePerVehicleVnd, currency)}/mo
+                  </strong>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[var(--lime)]/50 bg-[var(--lime-soft)] p-4">
+                <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-[var(--ink-secondary)] uppercase">
+                  {t.fleet.total5YrSavings}
+                </div>
+                <div
+                  data-testid="fleet-total-savings"
+                  className="mt-1 font-mono-tech text-2xl font-bold text-[var(--lime)]"
+                >
+                  {formatCurrency(fleet.fleetTotal5YrSavingsVnd, currency, true)}
+                </div>
+                <div className="mt-2 border-t border-[var(--border)]/60 pt-2 font-mono-tech text-[11px] text-[var(--ink-secondary)]">
+                  {t.fleet.co2Avoided}:{' '}
+                  <strong className="text-[var(--ink)]">
+                    {fleet.fleetCo2Avoided5YrTonnes} {t.finance.co2Unit}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5">
+                <div className="font-mono-tech text-[10px] text-[var(--muted)] uppercase">
+                  {t.fleet.regFeeSaved}
+                </div>
+                <div className="mt-1 font-mono-tech text-lg font-bold text-cyan-400">
+                  {formatCurrency(fleet.fleetRegFeeSavedVnd, currency, true)}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5">
+                <div className="font-mono-tech text-[10px] text-[var(--muted)] uppercase">
+                  {t.fleet.fuelMaintSaved}
+                </div>
+                <div className="mt-1 font-mono-tech text-lg font-bold text-[var(--ink)]">
+                  {formatCurrency(
+                    fleet.fleetFuelSaved5YrVnd + fleet.fleetMaintenanceSaved5YrVnd,
+                    currency,
+                    true,
+                  )}
                 </div>
               </div>
             </div>

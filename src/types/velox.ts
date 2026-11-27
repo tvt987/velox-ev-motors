@@ -5,10 +5,13 @@ export type ThemeMode = 'dark' | 'light';
 export type ModelId = 'gt9' | 'crossx' | 'urbans';
 export type PaintId = 'glacier' | 'obsidian' | 'cobalt' | 'lime' | 'tungsten' | 'magma';
 export type RimSize = 19 | 20 | 21;
+export type CaliperId = 'gold' | 'red' | 'lime' | 'obsidian';
 export type InteriorId = 'weavetek' | 'nappa' | 'chalk';
 export type HvacMode = 'off' | 'eco' | 'standard' | 'max';
+export type DriveMode = 'eco' | 'sport' | 'track';
+export type SurfaceCondition = 'dry' | 'wet' | 'slicks';
 export type StageViewMode = '3d' | 'side' | 'chassis';
-export type CameraPreset = 'hero' | 'front' | 'rear' | 'roof' | 'wheel' | 'cockpit';
+export type CameraPreset = 'hero' | 'front' | 'rear' | 'roof' | 'wheel' | 'track' | 'cockpit';
 export type LightingEnv = 'obsidian' | 'tunnel' | 'alpine';
 export type ShowroomId = 'hcmc' | 'hanoi' | 'danang';
 
@@ -90,6 +93,17 @@ export interface RimOption {
   caliperHex: string;
 }
 
+export interface CaliperOption {
+  id: CaliperId;
+  nameEn: string;
+  nameVi: string;
+  finishEn: string;
+  finishVi: string;
+  hex: string;
+  emissiveHex: string;
+  priceDeltaVnd: number;
+}
+
 export interface InteriorOption {
   id: InteriorId;
   nameEn: string;
@@ -105,6 +119,7 @@ export interface BuildConfig {
   modelId: ModelId;
   paintId: PaintId;
   rimSize: RimSize;
+  caliperId?: CaliperId;
   interiorId: InteriorId;
   autonomousFsd: boolean;
 }
@@ -114,6 +129,7 @@ export interface ComputedBuildSpec {
   model: EvModelSpec;
   paint: PaintOption;
   rim: RimOption;
+  caliper: CaliperOption;
   interior: InteriorOption;
   autonomousFsd: boolean;
   totalPriceVnd: number;
@@ -362,4 +378,81 @@ export interface SavedBuildRecord {
   totalPriceVnd: number;
   wltpRangeKm: number;
   zeroToHundredSec: number;
+}
+
+export interface AeroTelemetryResult {
+  speedKmh: number;
+  effectiveCd: number;
+  downforceKg: number;
+  aeroDragPowerKw: number;
+  rollingPowerKw: number;
+  totalDrawKw: number;
+  estimatedRangeKm: number;
+  rangeImpactPct: number;
+  wingAutoDeployed: boolean;
+  wingAngleDeg: number;
+}
+
+export interface LaunchControlInput {
+  driveMode: DriveMode;
+  surface: SurfaceCondition;
+  batterySocPct?: number;
+}
+
+export interface LaunchTelemetrySample {
+  timeSec: number;
+  speedKmh: number;
+  accelerationG: number;
+  torqueNm: number;
+  frontTorqueNm: number;
+  rearTorqueNm: number;
+  powerKw: number;
+  batteryDischargeKw: number;
+  distanceM: number;
+  wheelSlipPct: number;
+  downforceKg: number;
+}
+
+export interface LaunchRunResult {
+  driveMode: DriveMode;
+  surface: SurfaceCondition;
+  zeroTo100Sec: number;
+  zeroTo200Sec: number;
+  quarterMileSec: number;
+  quarterMileTrapKmh: number;
+  peakAccelerationG: number;
+  peakTorqueNm: number;
+  peakPowerKw: number;
+  peakBatteryDischargeKw: number;
+  maxDownforceKg: number;
+  samples: LaunchTelemetrySample[];
+}
+
+export interface FleetLeasingInput {
+  fleetSize: number;
+  leaseTermMonths: 24 | 36 | 48 | 60;
+  annualKmPerVehicle: number;
+  electricityVndPerKwh: number;
+  petrolVndPerLiter: number;
+  applyVnEvTaxExemption: boolean;
+  registrationTaxRatePct: number;
+}
+
+export interface FleetLeasingResult {
+  fleetSize: number;
+  leaseTermMonths: number;
+  volumeDiscountPct: number;
+  unitMsrpVnd: number;
+  discountedUnitPriceVnd: number;
+  fleetGrossCapexVnd: number;
+  monthlyLeasePerVehicleVnd: number;
+  totalFleetMonthlyLeaseVnd: number;
+  effectiveNetMonthlyLeasePerVehicleVnd: number;
+  fleetRegFeeSavedVnd: number;
+  fleetFuelSaved5YrVnd: number;
+  fleetMaintenanceSaved5YrVnd: number;
+  fleetTotal5YrSavingsVnd: number;
+  fleetCo2Avoided5YrTonnes: number;
+  ev5YrTotalCostVnd: number;
+  petrol5YrTotalCostVnd: number;
 }

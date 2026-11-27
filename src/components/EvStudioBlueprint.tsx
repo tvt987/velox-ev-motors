@@ -131,7 +131,7 @@ export function EvStudioBlueprint({
                 height="32"
                 rx="7"
                 fill={isLight ? '#1e293b' : '#0f172a'}
-                stroke={spec.rim.caliperHex}
+                stroke={spec.caliper.hex}
                 strokeWidth="1.8"
               />
               <line
@@ -139,7 +139,7 @@ export function EvStudioBlueprint({
                 y1={w.y + 16}
                 x2={w.x + 64}
                 y2={w.y + 16}
-                stroke={spec.rim.caliperHex}
+                stroke={spec.caliper.hex}
                 strokeWidth="2"
                 strokeDasharray="4 4"
               />
@@ -384,7 +384,7 @@ export function EvStudioBlueprint({
             <path
               d={`M ${cx + rimInnerR * 0.42} ${shape.wheelY - rimInnerR * 0.45} A ${rimInnerR * 0.65} ${rimInnerR * 0.65} 0 0 1 ${cx + rimInnerR * 0.48} ${shape.wheelY + rimInnerR * 0.35}`}
               fill="none"
-              stroke={spec.rim.caliperHex}
+              stroke={spec.caliper.hex}
               strokeWidth="5.5"
               strokeLinecap="round"
             />

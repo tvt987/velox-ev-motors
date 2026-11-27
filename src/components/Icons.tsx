@@ -265,3 +265,55 @@ export function IconShieldCheck(props: IconProps) {
     </svg>
   );
 }
+
+export function IconGullwingDoor(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M7 10.5L2.5 5.5L5.8 5L9 9" />
+      <path d="M13 10.5L17.5 5.5L14.2 5L11 9" />
+      <rect x="6" y="10.5" width="8" height="4.5" rx="1.5" />
+      <path d="M5 15.5H15" />
+    </svg>
+  );
+}
+
+export function IconVolumeOn(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M3.5 8H6.8L10.5 4.8V15.2L6.8 12H3.5V8Z" />
+      <path d="M13.5 7.2C14.7 8.4 14.7 11.6 13.5 12.8" />
+      <path d="M15.8 5.2C18 7.5 18 12.5 15.8 14.8" />
+    </svg>
+  );
+}
+
+export function IconVolumeOff(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M3.5 8H6.8L10.5 4.8V15.2L6.8 12H3.5V8Z" />
+      <path d="M13.5 7.5L17.5 12.5M17.5 7.5L13.5 12.5" />
+    </svg>
+  );
+}
+
+export function IconFleet(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="2.5" y="9" width="15" height="6" rx="1.5" />
+      <path d="M5 9L6.8 5.2H13.2L15 9" />
+      <circle cx="5.8" cy="15.2" r="1.4" />
+      <circle cx="14.2" cy="15.2" r="1.4" />
+      <path d="M7.5 2.8H12.5" />
+    </svg>
+  );
+}
+
+export function IconBrakeCaliper(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="10" cy="10" r="6.8" />
+      <circle cx="10" cy="10" r="2.2" />
+      <path d="M14.2 5.4A6.8 6.8 0 0 1 16.8 10.6L14.2 10.6A4.2 4.2 0 0 0 12.6 7.1Z" fill="currentColor" />
+    </svg>
+  );
+}

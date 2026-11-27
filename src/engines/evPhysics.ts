@@ -3,6 +3,7 @@ import {
   AUTONOMOUS_FSD_PRICE_VND,
   AUTONOMOUS_FSD_WEIGHT_KG,
   AUTONOMOUS_FSD_WLTP_DELTA_KM,
+  CALIPER_OPTIONS,
   EV_MODELS,
   INTERIOR_OPTIONS,
   PAINT_OPTIONS,
@@ -34,7 +35,8 @@ const SPECIFIC_GAS_CONSTANT_AIR = 287.05;
 
 export function generateBuildCode(config: BuildConfig): string {
   const model = EV_MODELS[config.modelId];
-  const raw = `${config.modelId}|${config.paintId}|${config.rimSize}|${config.interiorId}|${config.autonomousFsd ? 'FSD' : 'STD'}`;
+  const caliperId = config.caliperId ?? 'obsidian';
+  const raw = `${config.modelId}|${config.paintId}|${config.rimSize}|${caliperId}|${config.interiorId}|${config.autonomousFsd ? 'FSD' : 'STD'}`;
   let hash = 2166136261;
   for (let i = 0; i < raw.length; i += 1) {
     hash ^= raw.charCodeAt(i);
@@ -48,12 +50,17 @@ export function computeBuildSpec(config: BuildConfig): ComputedBuildSpec {
   const model = EV_MODELS[config.modelId];
   const paint = PAINT_OPTIONS[config.paintId];
   const rim = RIM_OPTIONS[config.rimSize];
+  const caliper = CALIPER_OPTIONS[config.caliperId ?? 'obsidian'] ?? CALIPER_OPTIONS.obsidian;
   const interior =
     INTERIOR_OPTIONS.find((item) => item.id === config.interiorId) ?? INTERIOR_OPTIONS[0];
 
   const fsdPrice = config.autonomousFsd ? AUTONOMOUS_FSD_PRICE_VND : 0;
   const optionsPriceVnd =
-    paint.priceDeltaVnd + rim.priceDeltaVnd + interior.priceDeltaVnd + fsdPrice;
+    paint.priceDeltaVnd +
+    rim.priceDeltaVnd +
+    caliper.priceDeltaVnd +
+    interior.priceDeltaVnd +
+    fsdPrice;
   const totalPriceVnd = model.basePriceVnd + optionsPriceVnd;
   const totalPriceUsd = Math.round(totalPriceVnd / VND_PER_USD);
 
@@ -86,6 +93,7 @@ export function computeBuildSpec(config: BuildConfig): ComputedBuildSpec {
     model,
     paint,
     rim,
+    caliper,
     interior,
     autonomousFsd: config.autonomousFsd,
     totalPriceVnd,

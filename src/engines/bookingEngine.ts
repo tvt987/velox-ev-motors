@@ -178,6 +178,7 @@ export function generateBuildSpecCsv(
     ['Model', spec.model.name],
     ['Exterior Paint', spec.paint.nameEn],
     ['Forged Wheels', spec.rim.nameEn],
+    ['Brake Calipers', spec.caliper.nameEn],
     ['Interior Trim', spec.interior.nameEn],
     ['Velox Pilot L3+ FSD', spec.autonomousFsd ? 'Included' : 'Not Selected'],
     ['Total Price (VND)', String(spec.totalPriceVnd)],
@@ -213,6 +214,7 @@ export function generateBuildMarkdown(
 - **Drivetrain**: ${spec.model.drivetrainEn} (${spec.model.powerKw} kW / ${spec.model.horsepower} hp / ${spec.model.torqueNm} Nm)
 - **Exterior Paint**: ${spec.paint.nameEn}
 - **Wheels**: ${spec.rim.nameEn}
+- **Brake Calipers**: ${spec.caliper.nameEn}
 - **Interior**: ${spec.interior.nameEn}
 - **Autonomous Pilot L3+ FSD**: ${spec.autonomousFsd ? 'Enabled (Roof Solid-State LiDAR + Dual Orin-X)' : 'Standard ADAS'}
 - **Total Configured Price**: ${spec.totalPriceVnd.toLocaleString('vi-VN')} VND ($${spec.totalPriceUsd.toLocaleString('en-US')} USD)

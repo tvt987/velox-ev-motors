@@ -1,18 +1,21 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { TranslationDict } from '../data/i18n';
 import {
   AUTONOMOUS_FSD_PRICE_VND,
+  CALIPER_LIST,
   EV_MODEL_LIST,
   INTERIOR_OPTIONS,
   PAINT_LIST,
   RIM_LIST,
 } from '../data/veloxCatalog';
 import { formatCurrency } from '../engines/evPhysics';
+import { computeAeroTelemetry } from '../engines/launchControl';
 import type {
   BuildConfig,
   CameraPreset,
   ComputedBuildSpec,
   Currency,
+  DriveMode,
   Language,
   LightingEnv,
   StageViewMode,
@@ -23,10 +26,13 @@ import { EvStudioBlueprint } from './EvStudioBlueprint';
 import {
   IconAeroWind,
   IconBookmark,
+  IconBrakeCaliper,
   IconChassis,
   IconCheck,
   IconCube3D,
   IconDownload,
+  IconGauge,
+  IconGullwingDoor,
   IconHeadlight,
   IconLidar,
   IconLighting,
@@ -39,30 +45,36 @@ import {
 interface ConfiguratorStudioProps {
   config: BuildConfig;
   spec: ComputedBuildSpec;
+  driveMode: DriveMode;
   lang: Language;
   currency: Currency;
   theme: ThemeMode;
   t: TranslationDict;
   onUpdateConfig: (patch: Partial<BuildConfig>) => void;
+  onChangeDriveMode: (mode: DriveMode) => void;
   onSaveBuild: () => void;
   onPrintDossier: () => void;
   onExportCsv: () => void;
   onExportMd: () => void;
+  onExportJson: () => void;
   onBookBuild: () => void;
 }
 
 export function ConfiguratorStudio({
   config,
   spec,
+  driveMode,
   lang,
   currency,
   theme,
   t,
   onUpdateConfig,
+  onChangeDriveMode,
   onSaveBuild,
   onPrintDossier,
   onExportCsv,
   onExportMd,
+  onExportJson,
   onBookBuild,
 }: ConfiguratorStudioProps) {
   const [viewMode, setViewMode] = useState<StageViewMode>('3d');
@@ -71,7 +83,15 @@ export function ConfiguratorStudio({
   const [xrayMode, setXrayMode] = useState(false);
   const [headlightsOn, setHeadlightsOn] = useState(true);
   const [spoilerDeployed, setSpoilerDeployed] = useState(false);
+  const [openDoors, setOpenDoors] = useState(false);
+  const [windTunnelOn, setWindTunnelOn] = useState(false);
+  const [rollingSpeedKmh, setRollingSpeedKmh] = useState(0);
   const [lightingEnv, setLightingEnv] = useState<LightingEnv>('obsidian');
+
+  const aeroTelemetry = useMemo(
+    () => computeAeroTelemetry(spec, rollingSpeedKmh, spoilerDeployed, 26),
+    [spec, rollingSpeedKmh, spoilerDeployed],
+  );
 
   const viewModes: Array<{
     id: StageViewMode;
@@ -83,12 +103,14 @@ export function ConfiguratorStudio({
     { id: 'chassis', label: t.hero.viewChassis, Icon: IconChassis },
   ];
 
+  // 7 Cinematic Showroom Camera Presets including Cockpit POV
   const cameraPresets: Array<{ id: CameraPreset; label: string }> = [
     { id: 'hero', label: t.hero.cameraHero },
     { id: 'front', label: t.hero.cameraFront },
     { id: 'rear', label: t.hero.cameraRear },
     { id: 'roof', label: t.hero.cameraRoof },
     { id: 'wheel', label: t.hero.cameraWheel },
+    { id: 'track', label: t.hero.cameraTrack },
     { id: 'cockpit', label: t.hero.cameraCockpit },
   ];
 
@@ -98,11 +120,18 @@ export function ConfiguratorStudio({
     { id: 'alpine', label: t.hero.lightingAlpine },
   ];
 
+  const driveModes: Array<{ id: DriveMode; label: string }> = [
+    { id: 'eco', label: t.hero.driveModeEco },
+    { id: 'sport', label: t.hero.driveModeSport },
+    { id: 'track', label: t.hero.driveModeTrack },
+  ];
+
   const telemetryMetrics = [
     {
       label: t.hero.metricZeroHundred,
       value: `${spec.zeroToHundredSec.toFixed(2)} s`,
-      accent: spec.rim.zeroToHundredDeltaSec < 0,
+      sub: spec.model.id === 'gt9' ? '2.10s Launch' : undefined,
+      accent: spec.rim.zeroToHundredDeltaSec < 0 || spec.model.id === 'gt9',
     },
     {
       label: t.hero.metricWltp,
@@ -117,7 +146,8 @@ export function ConfiguratorStudio({
     },
     {
       label: t.hero.metricAero,
-      value: `Cd ${spec.effectiveCd.toFixed(3)}`,
+      value: `Cd ${aeroTelemetry.effectiveCd.toFixed(3)}`,
+      sub: aeroTelemetry.downforceKg > 0 ? `${aeroTelemetry.downforceKg} kg DF` : 'Active Aero',
       accent: false,
     },
     {
@@ -140,6 +170,8 @@ export function ConfiguratorStudio({
       : viewMode === '3d' && lightingEnv === 'tunnel'
         ? 'bg-gradient-to-b from-[#040915] via-[#061124] to-[#030711]'
         : 'stage-radial';
+
+  const activeWing = spoilerDeployed || aeroTelemetry.wingAutoDeployed;
 
   return (
     <section
@@ -190,7 +222,7 @@ export function ConfiguratorStudio({
 
         {/* Main Studio Split Layout */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-          {/* Left: Interactive 3D PBR Stage + Hardware Controls + Live Telemetry */}
+          {/* Left: Interactive 3D HDRI Studio Stage + Hardware/Aero Controls + Live Telemetry */}
           <div className="min-w-0 lg:col-span-7 xl:col-span-8 lg:sticky lg:top-20">
             <div
               className={`${stageBackdropClass} studio-grid relative overflow-hidden rounded-xl border border-[var(--border)] transition-colors duration-300`}
@@ -258,7 +290,7 @@ export function ConfiguratorStudio({
               </div>
 
               {/* 3D Canvas / Technical Blueprint Viewport */}
-              <div className="relative h-[280px] w-full sm:h-[355px] lg:h-[385px] xl:h-[420px]">
+              <div className="relative h-[290px] w-full sm:h-[365px] lg:h-[390px] xl:h-[420px]">
                 {viewMode === '3d' ? (
                   <EvStage3D
                     spec={spec}
@@ -269,6 +301,12 @@ export function ConfiguratorStudio({
                     xrayMode={xrayMode}
                     headlightsOn={headlightsOn}
                     spoilerDeployed={spoilerDeployed}
+                    openDoors={openDoors}
+                    windTunnelOn={windTunnelOn}
+                    rollingSpeedKmh={rollingSpeedKmh}
+                    driveMode={driveMode}
+                    downforceKg={aeroTelemetry.downforceKg}
+                    powerDrawKw={aeroTelemetry.totalDrawKw}
                     lightingEnv={lightingEnv}
                   />
                 ) : (
@@ -280,7 +318,7 @@ export function ConfiguratorStudio({
                   />
                 )}
 
-                {/* Top-left Coordinate Watermark */}
+                {/* Top-left Coordinate & Spec Watermark */}
                 <div
                   className={`pointer-events-none absolute top-3 left-3.5 hidden font-mono-tech text-[10px] tracking-[0.14em] uppercase sm:block ${
                     viewMode === '3d' && lightingEnv === 'alpine'
@@ -288,25 +326,45 @@ export function ConfiguratorStudio({
                       : 'text-[var(--muted)]'
                   }`}
                 >
-                  {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} • {spec.rim.size}&quot;
+                  {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} • {spec.rim.size}&quot; •{' '}
+                  {lang === 'vi' ? spec.caliper.nameVi : spec.caliper.nameEn}
                 </div>
 
-                {/* Live X-Ray 800V Chassis Telemetry HUD Badge */}
-                {viewMode === '3d' && xrayMode && (
-                  <div
-                    data-testid="xray-active-hud"
-                    className="pointer-events-none absolute top-3 right-3.5 max-w-[85%] rounded-md border border-cyan-400/70 bg-[#04111d]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-cyan-300 shadow-lg backdrop-blur-sm"
-                  >
-                    {t.hero.xrayHudLabel}
-                  </div>
-                )}
+                {/* Live X-Ray & Wind-Tunnel Aero Telemetry HUD Badges */}
+                <div className="pointer-events-none absolute top-3 right-3.5 flex max-w-[85%] flex-col items-end gap-1.5">
+                  {viewMode === '3d' && xrayMode && (
+                    <div
+                      data-testid="xray-active-hud"
+                      className="rounded-md border border-cyan-400/70 bg-[#04111d]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-cyan-300 shadow-lg backdrop-blur-sm"
+                    >
+                      {t.hero.xrayHudLabel}
+                    </div>
+                  )}
+                  {viewMode === '3d' && windTunnelOn && (
+                    <div
+                      data-testid="wind-tunnel-hud"
+                      className="rounded-md border border-emerald-400/70 bg-[#041612]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-emerald-300 shadow-lg backdrop-blur-sm"
+                    >
+                      {t.hero.windTunnelHudLabel} • Cd {aeroTelemetry.effectiveCd.toFixed(3)} •{' '}
+                      {aeroTelemetry.downforceKg} kg
+                    </div>
+                  )}
+                  {viewMode === '3d' && openDoors && (
+                    <div
+                      data-testid="doors-open-hud"
+                      className="rounded-md border border-[var(--lime)]/70 bg-[#0b1307]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-[var(--lime)] shadow-lg backdrop-blur-sm"
+                    >
+                      GULLWING DOORS OPEN • COCKPIT OLED ACTIVE
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Bottom Stage Control Cockpit (Camera Presets + X-Ray + Hardware + 3 Lighting Envs) */}
-              <div className="relative z-10 border-t border-[var(--border)]/70 bg-[var(--surface)]/85 px-3 py-2.5 backdrop-blur-md sm:px-4">
+              {/* Bottom Stage Control Cockpit (7 Cameras + Hardware/Aero/Doors + Rolling Road Speed Bar) */}
+              <div className="relative z-10 border-t border-[var(--border)]/70 bg-[var(--surface)]/88 px-3 py-2.5 backdrop-blur-md sm:px-4">
                 {viewMode === '3d' ? (
                   <div className="space-y-2">
-                    {/* Row 1: 6 Smooth Camera Presets + Turntable */}
+                    {/* Row 1: 7 Smooth Camera Presets (incl. Cockpit POV) + Turntable */}
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div
                         className="flex flex-wrap items-center gap-1"
@@ -353,9 +411,39 @@ export function ConfiguratorStudio({
                       </button>
                     </div>
 
-                    {/* Row 2: X-Ray 800V + Headlights + Active Spoiler + 3 Studio Lighting Environments */}
+                    {/* Row 2: Gullwing Doors + Wind Tunnel + X-Ray 800V + Headlights + Active Spoiler + 3 Studio Lighting Envs */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)]/60 pt-2">
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="toggle-doors"
+                          aria-pressed={openDoors}
+                          onClick={() => setOpenDoors((prev) => !prev)}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-semibold transition-all cursor-pointer ${
+                            openDoors
+                              ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
+                              : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:border-[var(--lime)]/60 hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <IconGullwingDoor className="h-3.5 w-3.5" />
+                          {t.hero.doorsToggle}
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="toggle-wind-tunnel"
+                          aria-pressed={windTunnelOn}
+                          onClick={() => setWindTunnelOn((prev) => !prev)}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-semibold transition-all cursor-pointer ${
+                            windTunnelOn
+                              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.25)]'
+                              : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:border-emerald-400/50 hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <IconAeroWind className="h-3.5 w-3.5" />
+                          {t.hero.windTunnelToggle}
+                        </button>
+
                         <button
                           type="button"
                           data-testid="toggle-xray-mode"
@@ -376,29 +464,34 @@ export function ConfiguratorStudio({
                           data-testid="toggle-headlights"
                           aria-pressed={headlightsOn}
                           onClick={() => setHeadlightsOn((prev) => !prev)}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
                             headlightsOn
                               ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)] text-[var(--ink)]'
                               : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
                           }`}
                         >
                           <IconHeadlight className="h-3.5 w-3.5" />
-                          {t.hero.headlights}
+                          <span className="hidden sm:inline">{t.hero.headlights}</span>
                         </button>
 
                         <button
                           type="button"
                           data-testid="toggle-spoiler"
-                          aria-pressed={spoilerDeployed}
+                          aria-pressed={activeWing}
                           onClick={() => setSpoilerDeployed((prev) => !prev)}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
-                            spoilerDeployed
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
+                            activeWing
                               ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
                               : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
                           }`}
                         >
                           <IconSpoiler className="h-3.5 w-3.5" />
-                          {t.hero.activeSpoiler}
+                          <span>{t.hero.activeSpoiler}</span>
+                          {aeroTelemetry.wingAutoDeployed && (
+                            <span className="rounded bg-[var(--lime)] px-1 py-0.2 text-[9px] font-bold text-[#090b0f]">
+                              {t.hero.wingAutoLabel}
+                            </span>
+                          )}
                         </button>
                       </div>
 
@@ -408,7 +501,7 @@ export function ConfiguratorStudio({
                         role="group"
                         aria-label={t.hero.lightingLabel}
                       >
-                        <span className="hidden items-center px-1.5 text-[var(--muted)] sm:inline-flex">
+                        <span className="hidden items-center px-1 text-[var(--muted)] sm:inline-flex">
                           <IconLighting className="h-3.5 w-3.5" />
                         </span>
                         {lightingEnvs.map((envItem) => {
@@ -430,6 +523,85 @@ export function ConfiguratorStudio({
                             </button>
                           );
                         })}
+                      </div>
+                    </div>
+
+                    {/* Row 3: Live Rolling Road Speed Slider (0 -> 260 km/h) + Drive Mode + Dynamic Aero Telemetry */}
+                    <div className="flex flex-col gap-2 border-t border-[var(--border)]/60 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <IconGauge className="h-4 w-4 shrink-0 text-cyan-400" />
+                        <label
+                          htmlFor="rolling-speed-slider"
+                          className="shrink-0 font-mono-tech text-[10px] font-semibold tracking-wider text-[var(--muted)] uppercase"
+                        >
+                          {t.hero.rollingSpeedLabel}
+                        </label>
+                        <input
+                          id="rolling-speed-slider"
+                          data-testid="rolling-speed-slider"
+                          type="range"
+                          min={0}
+                          max={260}
+                          step={5}
+                          value={rollingSpeedKmh}
+                          onChange={(e) => setRollingSpeedKmh(Number(e.target.value))}
+                          className="velox-slider velox-slider-cobalt max-w-[180px]"
+                        />
+                        <span
+                          data-testid="rolling-speed-readout"
+                          className="w-16 shrink-0 font-mono-tech text-xs font-bold text-cyan-400"
+                        >
+                          {rollingSpeedKmh} km/h
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
+                        <span className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--ink-secondary)]">
+                          {t.hero.aeroDragLabel}:{' '}
+                          <strong className="text-[var(--ink)]">
+                            {aeroTelemetry.aeroDragPowerKw} kW
+                          </strong>
+                        </span>
+                        <span className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--ink-secondary)]">
+                          {t.hero.downforceLabel}:{' '}
+                          <strong
+                            data-testid="rolling-downforce-readout"
+                            className="text-emerald-400"
+                          >
+                            {aeroTelemetry.downforceKg} kg
+                          </strong>
+                        </span>
+                        <span className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--ink-secondary)]">
+                          {t.hero.rangeImpactLabel}:{' '}
+                          <strong className="text-[var(--lime)]">
+                            {aeroTelemetry.estimatedRangeKm} km
+                          </strong>
+                        </span>
+
+                        {/* Cockpit OLED Drive Mode Switcher */}
+                        <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
+                          {driveModes.map((dm) => {
+                            const active = driveMode === dm.id;
+                            return (
+                              <button
+                                key={dm.id}
+                                type="button"
+                                data-testid={`stage-mode-${dm.id}`}
+                                aria-pressed={active}
+                                onClick={() => onChangeDriveMode(dm.id)}
+                                className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase transition-colors cursor-pointer ${
+                                  active
+                                    ? dm.id === 'track'
+                                      ? 'bg-red-600 text-white'
+                                      : 'bg-[var(--cobalt)] text-white'
+                                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                {dm.id === 'track' ? 'TRACK' : dm.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -485,7 +657,7 @@ export function ConfiguratorStudio({
                 </span>
               </div>
 
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {/* 01 / Vehicle Platform */}
                 <div>
                   <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
@@ -529,7 +701,7 @@ export function ConfiguratorStudio({
                   </div>
                 </div>
 
-                {/* 02 / Metallic Exterior Finish */}
+                {/* 02 / Metallic Clearcoat Finish */}
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
@@ -604,7 +776,7 @@ export function ConfiguratorStudio({
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span
                               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 font-mono-tech text-[11px] font-bold text-[var(--ink)]"
-                              style={{ borderColor: rim.caliperHex }}
+                              style={{ borderColor: spec.caliper.hex }}
                             >
                               {rim.size}&quot;
                             </span>
@@ -632,7 +804,57 @@ export function ConfiguratorStudio({
                   </div>
                 </div>
 
-                {/* 04 / Cabin Architecture */}
+                {/* 04 / 4-Color Forged Brake Caliper Customizer */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                      <IconBrakeCaliper className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
+                      {t.configurator.brakeCalipers}
+                    </span>
+                    <span className="font-mono-tech text-[11px] text-[var(--ink-secondary)]">
+                      {spec.caliper.priceDeltaVnd === 0
+                        ? t.configurator.included
+                        : `+${formatCurrency(spec.caliper.priceDeltaVnd, currency, true)}`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {CALIPER_LIST.map((caliper) => {
+                      const active = spec.caliper.id === caliper.id;
+                      return (
+                        <button
+                          key={caliper.id}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`caliper-option-${caliper.id}`}
+                          onClick={() => onUpdateConfig({ caliperId: caliper.id })}
+                          className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all cursor-pointer ${
+                            active
+                              ? 'border-[var(--lime)] bg-[var(--lime-soft)]'
+                              : 'border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <span
+                            className="h-4 w-4 shrink-0 rounded-full border border-white/25 shadow-sm"
+                            style={{ backgroundColor: caliper.hex }}
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[11px] font-bold text-[var(--ink)]">
+                              {lang === 'vi' ? caliper.nameVi : caliper.nameEn}
+                            </div>
+                            <div className="font-mono-tech text-[9px] text-[var(--muted)]">
+                              {caliper.priceDeltaVnd === 0
+                                ? t.configurator.included
+                                : `+${formatCurrency(caliper.priceDeltaVnd, currency, true)}`}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 05 / Cabin Architecture */}
                 <div>
                   <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
                     {t.configurator.interiorTrim}
@@ -779,22 +1001,34 @@ export function ConfiguratorStudio({
                       <IconPrinter className="h-3.5 w-3.5 text-[var(--cobalt-bright)]" />
                       {t.configurator.printDossier}
                     </button>
+                  </div>
+
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
                       data-testid="btn-export-csv"
                       onClick={onExportCsv}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-mono-tech text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)] cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 font-mono-tech text-[10px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)] cursor-pointer"
                     >
-                      <IconDownload className="h-3.5 w-3.5" />
+                      <IconDownload className="h-3 w-3" />
                       {t.configurator.exportCsv}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-export-json"
+                      onClick={onExportJson}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 font-mono-tech text-[10px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)] cursor-pointer"
+                    >
+                      <IconDownload className="h-3 w-3" />
+                      {t.configurator.exportJson}
                     </button>
                     <button
                       type="button"
                       data-testid="btn-export-md"
                       onClick={onExportMd}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-mono-tech text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)] cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 font-mono-tech text-[10px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)] cursor-pointer"
                     >
-                      <IconDownload className="h-3.5 w-3.5" />
+                      <IconDownload className="h-3 w-3" />
                       {t.configurator.exportMd}
                     </button>
                   </div>

@@ -9,6 +9,7 @@ import {
   IconSun,
   IconVeloxMark,
 } from './components/Icons';
+import { LaunchControlLab } from './components/LaunchControlLab';
 import { RangePhysicsLab } from './components/RangePhysicsLab';
 import { RoutePlannerSection } from './components/RoutePlannerSection';
 import { SavedBuildsDrawer } from './components/SavedBuildsDrawer';
@@ -27,6 +28,12 @@ import {
   computeFiveYearTco,
   simulateRealWorldRange,
 } from './engines/evPhysics';
+import {
+  computeFleetLeasingRoi,
+  DEFAULT_FLEET_LEASING_INPUT,
+  generateFleetQuoteCsv,
+  generateSpecQuoteJson,
+} from './engines/fleetLeasingEngine';
 import { planVietnamEvRoute } from './engines/routePlannerEngine';
 import { DEFAULT_TRADE_IN_INPUT, evaluateTradeIn } from './engines/tradeInEngine';
 import type {
@@ -34,6 +41,8 @@ import type {
   BookingRecord,
   BuildConfig,
   Currency,
+  DriveMode,
+  FleetLeasingInput,
   Language,
   ModelId,
   PhysicsEnvInput,
@@ -92,6 +101,7 @@ export function App() {
   });
 
   const [config, setConfig] = useState<BuildConfig>(DEFAULT_BUILD_CONFIG);
+  const [driveMode, setDriveMode] = useState<DriveMode>('track');
 
   const [env, setEnv] = useState<PhysicsEnvInput>({
     speedKmh: 100,
@@ -115,6 +125,14 @@ export function App() {
     petrolVndPerLiter: 23_500,
     applyVnEvTaxExemption: true,
     registrationTaxRatePct: 10,
+  });
+
+  const [fleetUserPrefs, setFleetUserPrefs] = useState<{
+    fleetSize: number;
+    leaseTermMonths: FleetLeasingInput['leaseTermMonths'];
+  }>({
+    fleetSize: DEFAULT_FLEET_LEASING_INPUT.fleetSize,
+    leaseTermMonths: DEFAULT_FLEET_LEASING_INPUT.leaseTermMonths,
   });
 
   const [loanUserPrefs, setLoanUserPrefs] = useState({
@@ -224,6 +242,31 @@ export function App() {
 
   const loan = useMemo(() => computeAutoLoan(loanInput), [loanInput]);
 
+  const fleetInput: FleetLeasingInput = useMemo(
+    () => ({
+      fleetSize: fleetUserPrefs.fleetSize,
+      leaseTermMonths: fleetUserPrefs.leaseTermMonths,
+      annualKmPerVehicle: tcoUserPrefs.annualKm,
+      electricityVndPerKwh: tcoUserPrefs.electricityVndPerKwh,
+      petrolVndPerLiter: tcoUserPrefs.petrolVndPerLiter,
+      applyVnEvTaxExemption: tcoUserPrefs.applyVnEvTaxExemption,
+      registrationTaxRatePct: tcoUserPrefs.registrationTaxRatePct,
+    }),
+    [fleetUserPrefs, tcoUserPrefs],
+  );
+
+  const fleet = useMemo(
+    () => computeFleetLeasingRoi(spec, physics.consumptionKwhPer100Km, fleetInput),
+    [spec, physics.consumptionKwhPer100Km, fleetInput],
+  );
+
+  const handleUpdateFleetInput = useCallback((patch: Partial<FleetLeasingInput>) => {
+    setFleetUserPrefs((prev) => ({
+      fleetSize: patch.fleetSize ?? prev.fleetSize,
+      leaseTermMonths: patch.leaseTermMonths ?? prev.leaseTermMonths,
+    }));
+  }, []);
+
   const handleUpdateConfig = useCallback((patch: Partial<BuildConfig>) => {
     setConfig((prev) => ({ ...prev, ...patch }));
   }, []);
@@ -300,6 +343,26 @@ export function App() {
     notify(`Exported ${spec.buildCode}-velox-dossier.md`);
   }, [notify, physics, spec, tco]);
 
+  const handleExportQuoteJson = useCallback(() => {
+    const json = generateSpecQuoteJson(spec, physics, tco, fleet);
+    triggerTextDownload(
+      json,
+      `${spec.buildCode}-velox-quote.json`,
+      'application/json;charset=utf-8',
+    );
+    notify(`Exported ${spec.buildCode}-velox-quote.json`);
+  }, [fleet, notify, physics, spec, tco]);
+
+  const handleExportFleetCsv = useCallback(() => {
+    const csv = generateFleetQuoteCsv(spec, physics, fleet);
+    triggerTextDownload(
+      csv,
+      `${spec.buildCode}-velox-fleet-${fleet.fleetSize}x.csv`,
+      'text/csv;charset=utf-8',
+    );
+    notify(`Exported ${spec.buildCode}-velox-fleet-${fleet.fleetSize}x.csv`);
+  }, [fleet, notify, physics, spec]);
+
   const handlePrintDossier = useCallback(() => {
     window.print();
   }, []);
@@ -313,6 +376,7 @@ export function App() {
 
   const navItems = [
     { href: '#studio', label: t.nav.studio },
+    { href: '#launch-control', label: t.nav.launch },
     { href: '#arena', label: t.nav.arena },
     { href: '#physics', label: t.nav.physics },
     { href: '#routes', label: t.nav.routes },
@@ -549,16 +613,26 @@ export function App() {
         <ConfiguratorStudio
           config={config}
           spec={spec}
+          driveMode={driveMode}
           lang={lang}
           currency={currency}
           theme={theme}
           t={t}
           onUpdateConfig={handleUpdateConfig}
+          onChangeDriveMode={setDriveMode}
           onSaveBuild={handleSaveBuild}
           onPrintDossier={handlePrintDossier}
           onExportCsv={handleExportCsv}
           onExportMd={handleExportMd}
+          onExportJson={handleExportQuoteJson}
           onBookBuild={scrollToShowroom}
+        />
+
+        <LaunchControlLab
+          spec={spec}
+          driveMode={driveMode}
+          onChangeDriveMode={setDriveMode}
+          t={t}
         />
 
         <SpecArenaSection
@@ -597,12 +671,17 @@ export function App() {
           tradeIn={tradeIn}
           loanInput={loanInput}
           loan={loan}
+          fleetInput={fleetInput}
+          fleet={fleet}
           lang={lang}
           currency={currency}
           t={t}
           onUpdateTcoInput={handleUpdateTcoInput}
           onUpdateTradeInInput={handleUpdateTradeInInput}
           onUpdateLoanInput={handleUpdateLoanInput}
+          onUpdateFleetInput={handleUpdateFleetInput}
+          onExportQuoteJson={handleExportQuoteJson}
+          onExportFleetCsv={handleExportFleetCsv}
         />
 
         <ShowroomBookingSection

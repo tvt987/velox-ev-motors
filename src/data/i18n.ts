@@ -3,6 +3,7 @@ import type { Language } from '../types/velox';
 export interface TranslationDict {
   nav: {
     studio: string;
+    launch: string;
     arena: string;
     physics: string;
     routes: string;
@@ -25,11 +26,23 @@ export interface TranslationDict {
     cameraRear: string;
     cameraRoof: string;
     cameraWheel: string;
+    cameraTrack: string;
     cameraCockpit: string;
     xrayMode: string;
     xrayHudLabel: string;
+    doorsToggle: string;
+    windTunnelToggle: string;
+    windTunnelHudLabel: string;
     headlights: string;
     activeSpoiler: string;
+    rollingSpeedLabel: string;
+    downforceLabel: string;
+    aeroDragLabel: string;
+    rangeImpactLabel: string;
+    wingAutoLabel: string;
+    driveModeEco: string;
+    driveModeSport: string;
+    driveModeTrack: string;
     lightingLabel: string;
     lightingObsidian: string;
     lightingTunnel: string;
@@ -46,6 +59,7 @@ export interface TranslationDict {
     selectModel: string;
     exteriorPaint: string;
     forgedWheels: string;
+    brakeCalipers: string;
     interiorTrim: string;
     autonomousTitle: string;
     autonomousDesc: string;
@@ -60,6 +74,7 @@ export interface TranslationDict {
     printDossier: string;
     exportCsv: string;
     exportMd: string;
+    exportJson: string;
     bookThisBuild: string;
     savedDrawerTitle: string;
     savedTabBuilds: string;
@@ -70,6 +85,60 @@ export interface TranslationDict {
     deleteBuild: string;
     cancelReservation: string;
     close: string;
+  };
+  launch: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    driveModeLabel: string;
+    surfaceLabel: string;
+    surfaceDry: string;
+    surfaceWet: string;
+    surfaceSlicks: string;
+    modeEco: string;
+    modeSport: string;
+    modeTrack: string;
+    launchBtn: string;
+    launchingBtn: string;
+    resetBtn: string;
+    audioOn: string;
+    audioMuted: string;
+    speedLabel: string;
+    gForceLabel: string;
+    zeroTo100: string;
+    zeroTo200: string;
+    quarterMile: string;
+    peakG: string;
+    peakTorque: string;
+    batteryDischarge: string;
+    torqueVectorTitle: string;
+    frontMotor: string;
+    rearMotor: string;
+    downforce: string;
+    wheelSlip: string;
+    chartTitle: string;
+    chartSpeedLegend: string;
+    chartGForceLegend: string;
+    chartTorqueLegend: string;
+  };
+  fleet: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    fleetSizeLabel: string;
+    vehiclesUnit: string;
+    leaseTermLabel: string;
+    volumeDiscountBadge: string;
+    monthlyLeasePerCar: string;
+    totalFleetMonthly: string;
+    effectiveNetMonthly: string;
+    fleetCapex: string;
+    regFeeSaved: string;
+    fuelMaintSaved: string;
+    total5YrSavings: string;
+    co2Avoided: string;
+    exportJsonBtn: string;
+    exportCsvBtn: string;
   };
   arena: {
     eyebrow: string;
@@ -253,20 +322,21 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
   en: {
     nav: {
       studio: '3D Studio',
+      launch: 'Launch Dyno',
       arena: 'Spec Arena',
       physics: 'Range Lab',
-      routes: 'Route Planner',
-      finance: 'Trade-In & TCO',
+      routes: 'Routes',
+      finance: 'Fleet & TCO',
       showroom: 'Showroom',
       vault: 'Vault',
       bookDrive: 'Book Drive',
     },
     hero: {
-      eyebrow: '800V SOLID-STATE FLAGSHIP ARCHITECTURE',
+      eyebrow: 'VELOX v3.0 HYPERCAR • 800V SOLID-STATE ARCHITECTURE',
       headline: 'Engineered Silence. Unfiltered Velocity.',
       subline:
-        'Inspect the 118 kWh solid-state 800V chassis in real-time 3D X-Ray, plan Vietnam 350 kW Supercharger corridors, appraise your trade-in, and lock your flagship showroom drive.',
-      orbitHint: 'Drag 360° • 6 presets',
+        'Command studio HDRI clearcoat reflections, articulated gullwing doors, live OLED cockpit POV, Cd 0.19 wind-tunnel streamlines, 2.1s Launch Control telemetry, and Vietnam 350 kW Supercharger routing.',
+      orbitHint: 'Drag 360° • 7 presets',
       view3d: '3D Studio',
       viewSide: 'Aero Profile',
       viewChassis: '800V Chassis',
@@ -276,11 +346,23 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       cameraRear: 'Rear Aero',
       cameraRoof: 'Glass Roof',
       cameraWheel: 'Forged Wheel',
-      cameraCockpit: 'Cockpit View',
+      cameraTrack: 'Track Low',
+      cameraCockpit: 'Cockpit POV',
       xrayMode: 'X-Ray 800V',
       xrayHudLabel: 'X-RAY ACTIVE • 118 kWh SOLID-STATE • e-AWD TORQUE VECTORING',
+      doorsToggle: 'Gullwing Doors',
+      windTunnelToggle: 'Wind Tunnel Cd 0.19',
+      windTunnelHudLabel: 'WIND TUNNEL LAMINAR AERO • ACTIVE DOWNFORCE TELEMETRY',
       headlights: 'DRL Beams',
       activeSpoiler: 'Active Wing',
+      rollingSpeedLabel: 'Rolling Road Speed',
+      downforceLabel: 'Downforce',
+      aeroDragLabel: 'Aero Drag',
+      rangeImpactLabel: 'Range Impact',
+      wingAutoLabel: 'AUTO >120',
+      driveModeEco: 'Eco',
+      driveModeSport: 'Sport',
+      driveModeTrack: 'Ludicrous Track',
       lightingLabel: 'Lighting',
       lightingObsidian: 'Obsidian Studio',
       lightingTunnel: 'Midnight Tunnel',
@@ -295,9 +377,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     configurator: {
       sectionTitle: 'Specification Studio',
       selectModel: '01 / Vehicle Platform',
-      exteriorPaint: '02 / Metallic Exterior Finish',
+      exteriorPaint: '02 / Metallic Clearcoat Finish',
       forgedWheels: '03 / Forged Aero Wheels',
-      interiorTrim: '04 / Cabin Architecture',
+      brakeCalipers: '04 / Forged Brake Calipers',
+      interiorTrim: '05 / Cabin Architecture',
       autonomousTitle: 'Velox Pilot L3+ Autonomous FSD',
       autonomousDesc:
         'Roof-integrated solid-state LiDAR, Dual Orin-X 508 TOPS compute, Expressway Navigate-on-Pilot & Auto Park.',
@@ -312,6 +395,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       printDossier: 'Print A4 Pro-Forma',
       exportCsv: 'CSV Specs',
       exportMd: 'Markdown',
+      exportJson: 'JSON Quote',
       bookThisBuild: 'Reserve Showroom Drive',
       savedDrawerTitle: 'Showroom Vault & Saved Garage',
       savedTabBuilds: 'Configurations',
@@ -324,6 +408,62 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       deleteBuild: 'Remove',
       cancelReservation: 'Cancel Pass',
       close: 'Close',
+    },
+    launch: {
+      eyebrow: '800V SiC DUAL-MOTOR LAUNCH CONTROL & HARMONIC SYNTH LAB',
+      title: '0–100 km/h Launch Control Dyno & Telemetry Bench',
+      subtitle:
+        'Simulate real Newtonian dual-motor torque vectoring (up to 1,280 Nm), tire surface grip dynamics, longitudinal G-force acceleration, and Web Audio EV harmonic whine synthesis.',
+      driveModeLabel: '01 / Inverter Drive Mode',
+      surfaceLabel: '02 / Tire & Surface Grip',
+      surfaceDry: 'Dry Asphalt',
+      surfaceWet: 'Wet Rain',
+      surfaceSlicks: 'Track Slicks',
+      modeEco: 'Eco',
+      modeSport: 'Sport',
+      modeTrack: 'Ludicrous Track',
+      launchBtn: 'LAUNCH 0–100',
+      launchingBtn: 'TELEMETRY RUNNING...',
+      resetBtn: 'Reset Dyno',
+      audioOn: 'EV Harmonic Audio ON',
+      audioMuted: 'Audio Muted',
+      speedLabel: 'VELOCITY',
+      gForceLabel: 'LONGITUDINAL G',
+      zeroTo100: '0–100 km/h',
+      zeroTo200: '0–200 km/h',
+      quarterMile: 'Quarter-Mile',
+      peakG: 'Peak Acceleration',
+      peakTorque: 'Peak Torque',
+      batteryDischarge: 'Pack Discharge',
+      torqueVectorTitle: 'Live Dual-Motor e-AWD Torque Vectoring',
+      frontMotor: 'Front SiC-F',
+      rearMotor: 'Rear SiC-R',
+      downforce: 'Aero Downforce',
+      wheelSlip: 'Traction Slip',
+      chartTitle: 'Real-Time Speed, G-Force & Torque Telemetry Curve',
+      chartSpeedLegend: 'Speed (km/h)',
+      chartGForceLegend: 'G-Force (G)',
+      chartTorqueLegend: 'Torque (Nm)',
+    },
+    fleet: {
+      eyebrow: 'CORPORATE FLEET & EXECUTIVE EV LEASING ROI (VIETNAM)',
+      title: 'Corporate Fleet Leasing & 5-Year TCO Comparator',
+      subtitle:
+        'Scale Velox EV deployment across 1 to 20 executive fleet vehicles — factoring corporate volume tiers, Vietnam 0% BEV registration exemption, electricity vs RON95 savings, and 1-click UTF-8 BOM quote exports.',
+      fleetSizeLabel: 'Corporate Fleet Size',
+      vehiclesUnit: 'vehicles',
+      leaseTermLabel: 'Operating Lease Tenure',
+      volumeDiscountBadge: 'Fleet Volume Discount',
+      monthlyLeasePerCar: 'Monthly Lease / Vehicle',
+      totalFleetMonthly: 'Total Fleet Monthly Lease',
+      effectiveNetMonthly: 'Net Monthly / Car After Fuel Savings',
+      fleetCapex: 'Discounted Fleet Capex',
+      regFeeSaved: '0% VN Reg Fee Saved',
+      fuelMaintSaved: '5-Yr Fuel + Maint Saved',
+      total5YrSavings: 'Total 5-Yr Fleet EV Savings',
+      co2Avoided: '5-Yr Fleet CO₂ Avoided',
+      exportJsonBtn: 'Export Quote JSON (UTF-8 BOM)',
+      exportCsvBtn: 'Export Fleet CSV (UTF-8 BOM)',
     },
     arena: {
       eyebrow: 'SIDE-BY-SIDE ARCHITECTURE MATRIX',
@@ -511,26 +651,27 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — 800V Solid-State Electric Architecture & Flagship Showroom.',
       specsDisclaimer:
         'Physics telemetry, route elevation climb, trade-in indices, and Vietnam 5-year TCO models are computed deterministically client-side.',
-      credit: 'Flagship Enterprise Showroom v2.0 by TVT Studio (Truong Van Tinh).',
+      credit: 'Flagship Hypercar Showroom v3.0 by TVT Studio (Truong Van Tinh).',
     },
   },
   vi: {
     nav: {
       studio: 'Studio 3D',
+      launch: 'Đề Pa 0-100',
       arena: 'So Sánh Xe',
       physics: 'Vật Lý Pin',
-      routes: 'Lộ Trình Sạc',
-      finance: 'Thu Cũ & TCO',
+      routes: 'Lộ Trình',
+      finance: 'Đội Xe & TCO',
       showroom: 'Showroom',
       vault: 'Kho Lưu',
       bookDrive: 'Đặt Lái Thử',
     },
     hero: {
-      eyebrow: 'KIẾN TRÚC PIN THỂ RẮN 800V ĐẦU BẢNG',
+      eyebrow: 'VELOX v3.0 HYPERCAR • KIẾN TRÚC PIN THỂ RẮN 800V',
       headline: 'Tĩnh Lặng Tuyệt Đối. Tốc Độ Thuần Khiết.',
       subline:
-        'Khám phá khung gầm 800V Pin thể rắn 118 kWh chế độ X-Ray 3D thời gian thực, lập kế hoạch siêu sạc 350 kW xuyên Việt, định giá thu cũ đổi mới và đặt lịch lái thử riêng tư.',
-      orbitHint: 'Kéo xoay 360° • 6 góc máy',
+        'Trải nghiệm sơn phủ clearcoat HDRI studio, cửa cánh chim Gullwing 3D, khoang lái OLED POV trực tiếp, hầm gió khí động học Cd 0.19, bệ thử Launch Control 2.1s và siêu sạc 350 kW xuyên Việt.',
+      orbitHint: 'Kéo xoay 360° • 7 góc máy',
       view3d: 'Studio 3D',
       viewSide: 'Khí Động Học',
       viewChassis: 'Khung Gầm 800V',
@@ -540,11 +681,23 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       cameraRear: 'Đuôi Khí Động',
       cameraRoof: 'Mui Kính',
       cameraWheel: 'Mâm Đúc',
-      cameraCockpit: 'Khoang Lái',
+      cameraTrack: 'Góc Đua Thấp',
+      cameraCockpit: 'Khoang Lái POV',
       xrayMode: 'X-Ray 800V',
       xrayHudLabel: 'X-RAY ĐANG BẬT • PIN THỂ RẮN 118 kWh • e-AWD PHÂN BỔ MÔ-MEN',
+      doorsToggle: 'Cửa Gullwing',
+      windTunnelToggle: 'Hầm Gió Cd 0.19',
+      windTunnelHudLabel: 'HẦM GIÓ KHÍ ĐỘNG HỌC • ĐO LỰC ÉP DOWNFORCE THỜI GIAN THỰC',
       headlights: 'Đèn Pha & DRL',
       activeSpoiler: 'Cánh Gió Điện',
+      rollingSpeedLabel: 'Tốc Độ Con Lăn Động',
+      downforceLabel: 'Lực Ép Downforce',
+      aeroDragLabel: 'Cản Gió',
+      rangeImpactLabel: 'Ảnh Hưởng Tầm Chạy',
+      wingAutoLabel: 'TỰ MỞ >120',
+      driveModeEco: 'Eco',
+      driveModeSport: 'Sport',
+      driveModeTrack: 'Ludicrous Track',
       lightingLabel: 'Ánh Sáng',
       lightingObsidian: 'Obsidian Studio',
       lightingTunnel: 'Midnight Tunnel',
@@ -559,9 +712,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     configurator: {
       sectionTitle: 'Phòng Cấu Hình Kỹ Thuật',
       selectModel: '01 / Nền Tảng Dòng Xe',
-      exteriorPaint: '02 / Sơn Kim Loại Ngoại Thất',
+      exteriorPaint: '02 / Sơn Kim Loại Clearcoat HDRI',
       forgedWheels: '03 / Mâm Đúc Khí Động Học',
-      interiorTrim: '04 / Kiến Trúc Nội Thất',
+      brakeCalipers: '04 / Cùm Phanh Đúc 6-Piston',
+      interiorTrim: '05 / Kiến Trúc Nội Thất',
       autonomousTitle: 'Gói Tự Lái Velox Pilot L3+ FSD',
       autonomousDesc:
         'Cảm biến LiDAR thể rắn gắn mui, chip kép Orin-X 508 TOPS, dẫn đường cao tốc tự động & tự đỗ xe.',
@@ -575,7 +729,8 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       buildSavedToast: 'Đã lưu cấu hình vào Kho lưu cá nhân',
       printDossier: 'In Hồ Sơ Pro-Forma A4',
       exportCsv: 'Xuất CSV',
-      exportMd: 'Xuất Markdown',
+      exportMd: 'Markdown',
+      exportJson: 'Báo Giá JSON',
       bookThisBuild: 'Đặt Lịch Lái Thử',
       savedDrawerTitle: 'Kho Lưu Cấu Hình & Lịch Hẹn',
       savedTabBuilds: 'Cấu Hình Xe',
@@ -588,6 +743,62 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       deleteBuild: 'Xóa',
       cancelReservation: 'Hủy Thẻ',
       close: 'Đóng',
+    },
+    launch: {
+      eyebrow: 'ĐỀ PA LAUNCH CONTROL 800V SiC & TỔNG HỢP ÂM THANH EV',
+      title: 'Bệ Thử Dyno 0–100 km/h & Telemetry Tăng Tốc',
+      subtitle:
+        'Mô phỏng vật lý Newton phân bổ mô-men động cơ kép (đến 1.280 Nm), độ bám lốp theo mặt đường, gia tốc dọc G-Force và âm thanh hài biến tần Web Audio EV.',
+      driveModeLabel: '01 / Chế Độ Biến Tần Động Cơ',
+      surfaceLabel: '02 / Mặt Đường & Độ Bám Lốp',
+      surfaceDry: 'Nhựa Khô',
+      surfaceWet: 'Đường Ướt',
+      surfaceSlicks: 'Lốp Đua Slicks',
+      modeEco: 'Eco',
+      modeSport: 'Sport',
+      modeTrack: 'Ludicrous Track',
+      launchBtn: 'KÍCH HOẠT 0–100',
+      launchingBtn: 'ĐANG CHẠY TELEMETRY...',
+      resetBtn: 'Đặt Lại Bệ Thử',
+      audioOn: 'Âm Thanh EV BẬT',
+      audioMuted: 'Tắt Tiếng',
+      speedLabel: 'TỐC ĐỘ',
+      gForceLabel: 'GIA TỐC DỌC G',
+      zeroTo100: '0–100 km/h',
+      zeroTo200: '0–200 km/h',
+      quarterMile: 'Đường Đua 402m',
+      peakG: 'Đỉnh Gia Tốc G',
+      peakTorque: 'Mô-Men Cực Đại',
+      batteryDischarge: 'Công Suất Xả Pin',
+      torqueVectorTitle: 'Phân Bổ Mô-Men e-AWD Thời Gian Thực',
+      frontMotor: 'Động Cơ Trước SiC-F',
+      rearMotor: 'Động Cơ Sau SiC-R',
+      downforce: 'Lực Ép Khí Động',
+      wheelSlip: 'Độ Trượt Bánh',
+      chartTitle: 'Đồ Thị Telemetry Tốc Độ, G-Force & Mô-Men Xoắn',
+      chartSpeedLegend: 'Tốc Độ (km/h)',
+      chartGForceLegend: 'Lực G (G)',
+      chartTorqueLegend: 'Mô-Men (Nm)',
+    },
+    fleet: {
+      eyebrow: 'THUÊ XE DOANH NGHIỆP & ROI ĐỘI XE ĐIỆN VIỆT NAM',
+      title: 'Thuê Đội Xe Doanh Nghiệp & So Sánh TCO 5 Năm',
+      subtitle:
+        'Tính toán thuê đội xe từ 1–20 xe Velox EV cho doanh nghiệp: chiết khấu số lượng, ưu đãi 0% lệ phí trước bạ EV Việt Nam, tiết kiệm điện so với xăng RON95 và xuất báo giá JSON/CSV UTF-8 BOM.',
+      fleetSizeLabel: 'Quy Mô Đội Xe Doanh Nghiệp',
+      vehiclesUnit: 'xe',
+      leaseTermLabel: 'Kỳ Hạn Thuê Vận Hành',
+      volumeDiscountBadge: 'Chiết Khấu Đội Xe',
+      monthlyLeasePerCar: 'Giá Thuê / Xe / Tháng',
+      totalFleetMonthly: 'Tổng Tiền Thuê Đội Xe / Tháng',
+      effectiveNetMonthly: 'Chi Phí Ròng / Xe Sau Tiết Kiệm Xăng',
+      fleetCapex: 'Tổng Giá Trị Đội Xe Sau Chiết Khấu',
+      regFeeSaved: 'Tiết Kiệm Trước Bạ 0% EV',
+      fuelMaintSaved: 'Tiết Kiệm Xăng + Bảo Dưỡng 5 Năm',
+      total5YrSavings: 'Tổng Tiết Kiệm Đội Xe 5 Năm',
+      co2Avoided: 'CO₂ Đội Xe Cắt Giảm (5 Năm)',
+      exportJsonBtn: 'Xuất Báo Giá JSON (UTF-8 BOM)',
+      exportCsvBtn: 'Xuất Bảng Tính CSV (UTF-8 BOM)',
     },
     arena: {
       eyebrow: 'BẢNG ĐỐI CHIẾU KIẾN TRÚC 3 DÒNG XE',
@@ -774,7 +985,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — Kiến Trúc Pin Thể Rắn 800V & Showroom Trải Nghiệm Đầu Bảng.',
       specsDisclaimer:
         'Thông số vật lý, mô phỏng leo đèo, định giá thu cũ và mô hình TCO 5 năm tại Việt Nam được tính toán trực tiếp trên trình duyệt.',
-      credit: 'Showroom Thương Mại Cao Cấp v2.0 bởi TVT Studio (Trương Văn Tình).',
+      credit: 'Showroom Hypercar Thương Mại v3.0 bởi TVT Studio (Trương Văn Tình).',
     },
   },
 };

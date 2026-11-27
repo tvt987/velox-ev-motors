@@ -109,6 +109,12 @@ export function SpecPrintSheet({
               </dd>
             </div>
             <div className="flex justify-between">
+              <dt className="text-[#475569]">Brake Calipers</dt>
+              <dd className="font-semibold">
+                {lang === 'vi' ? spec.caliper.nameVi : spec.caliper.nameEn}
+              </dd>
+            </div>
+            <div className="flex justify-between">
               <dt className="text-[#475569]">Interior</dt>
               <dd className="font-semibold">
                 {lang === 'vi' ? spec.interior.nameVi : spec.interior.nameEn}
