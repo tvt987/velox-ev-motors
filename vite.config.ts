@@ -25,6 +25,9 @@ export default defineConfig({
           if (normalized.includes('/src/engines/')) {
             return 'engines';
           }
+          if (normalized.includes('/src/data/')) {
+            return 'catalog';
+          }
           if (normalized.includes('/node_modules/qrcode/')) {
             return 'qrcode';
           }

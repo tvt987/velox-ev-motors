@@ -32,7 +32,7 @@ public sealed class DealershipApiIntegrationTests : IClassFixture<WebApplication
 
         using var payload = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
         Assert.Equal("healthy", payload.RootElement.GetProperty("status").GetString());
-        Assert.Equal("5.0.0", payload.RootElement.GetProperty("version").GetString());
+        Assert.Equal("6.0.0", payload.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -578,6 +578,235 @@ public sealed class DealershipApiIntegrationTests : IClassFixture<WebApplication
         Assert.Equal(1, outcomes.Count(o => o.StatusCode == HttpStatusCode.Created));
         Assert.Equal(15, outcomes.Count(o => o.StatusCode == HttpStatusCode.OK));
         Assert.Single(outcomes.Select(o => o.ReservationId).Distinct());
+    }
+
+    [Fact]
+    public async Task CompareConfigurations_GtNordicCobaltVsForgedCarbonApexR_ComputesExactDeltasInVndUsdWeightDownforceRangeAndSprint()
+    {
+        using var client = _factory.CreateClient();
+        var specA = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa",
+            AutonomousFsd: true, AeroPackageId: "gt-standard", WheelStyleId: "aero-blade");
+        var specB = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "magma", RimSize: 21, CaliperId: "red", InteriorId: "nappa",
+            AutonomousFsd: false, AeroPackageId: "forged-carbon", WheelStyleId: "track-mesh");
+
+        var resp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(specA, specB, ReferenceSpeedKmh: 200.0, CorporateCitRatePct: 20.0));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var comparison = await resp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        Assert.NotNull(comparison);
+
+        // Exact VND price delta: +98,000,000 VND
+        Assert.Equal(98_000_000L, comparison.Deltas.PriceDeltaVnd);
+        Assert.True(comparison.Deltas.PriceDeltaUsd > 3_800L);
+        // Weight delta: 21"(+8) - CarbonAero(14) - TrackMesh(12) - NoFSD(18) = -36 kg
+        Assert.Equal(-36, comparison.Deltas.WeightDeltaKg);
+        // Active Aero Downforce at 200 km/h significantly higher on Forged Carbon Apex-R
+        Assert.True(comparison.SpecB.DownforceAtRefSpeedKg > comparison.SpecA.DownforceAtRefSpeedKg);
+        Assert.True(comparison.Deltas.DownforceDeltaKg > 50);
+        // WLTP range favors GT Cobalt; 0-100 sprint favors Apex-R
+        Assert.True(comparison.Deltas.WltpRangeDeltaKm < 0);
+        Assert.True(comparison.Deltas.ZeroToHundredDeltaSec < 0);
+        Assert.Equal("A", comparison.Winners.PriceWinner);
+        Assert.Equal("B", comparison.Winners.WeightWinner);
+        Assert.Equal("B", comparison.Winners.DownforceWinner);
+        Assert.Equal("A", comparison.Winners.RangeWinner);
+        Assert.Equal("B", comparison.Winners.SprintWinner);
+    }
+
+    [Fact]
+    public async Task CompareConfigurations_IdenticalSpecs_YieldsExactZeroDeltasAndAllTieWinners()
+    {
+        using var client = _factory.CreateClient();
+        var spec = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa",
+            AutonomousFsd: true, AeroPackageId: "gt-standard", WheelStyleId: "aero-blade");
+
+        var resp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(spec, spec));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var comparison = await resp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        Assert.NotNull(comparison);
+
+        Assert.Equal(0L, comparison.Deltas.PriceDeltaVnd);
+        Assert.Equal(0L, comparison.Deltas.PriceDeltaUsd);
+        Assert.Equal(0, comparison.Deltas.WeightDeltaKg);
+        Assert.Equal(0, comparison.Deltas.DownforceDeltaKg);
+        Assert.Equal(0.0, comparison.Deltas.EffectiveCdDelta);
+        Assert.Equal(0, comparison.Deltas.WltpRangeDeltaKm);
+        Assert.Equal(0.0, comparison.Deltas.ZeroToHundredDeltaSec);
+        Assert.Equal(0L, comparison.Deltas.MonthlyLease5YrDeltaVnd);
+        Assert.Equal(0L, comparison.Deltas.CorporateCitNet5YrDeltaVnd);
+        Assert.Equal(7, comparison.Winners.TieCount);
+        Assert.Equal(0, comparison.Winners.AAdvantageCount);
+        Assert.Equal(0, comparison.Winners.BAdvantageCount);
+    }
+
+    [Fact]
+    public async Task CompareConfigurations_SwappingSpecAAndSpecB_NegatesEveryNumericDeltaExactly()
+    {
+        using var client = _factory.CreateClient();
+        var specA = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa",
+            AutonomousFsd: true, AeroPackageId: "gt-standard", WheelStyleId: "aero-blade");
+        var specB = new ConfigurationQuoteRequest(
+            ModelId: "crossx", PaintId: "glacier", RimSize: 21, CaliperId: "lime", InteriorId: "chalk",
+            AutonomousFsd: false, AeroPackageId: "forged-carbon", WheelStyleId: "track-mesh");
+
+        var abResp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(specA, specB));
+        var baResp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(specB, specA));
+
+        var ab = await abResp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        var ba = await baResp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        Assert.NotNull(ab);
+        Assert.NotNull(ba);
+
+        Assert.Equal(-ab.Deltas.PriceDeltaVnd, ba.Deltas.PriceDeltaVnd);
+        Assert.Equal(-ab.Deltas.PriceDeltaUsd, ba.Deltas.PriceDeltaUsd);
+        Assert.Equal(-ab.Deltas.WeightDeltaKg, ba.Deltas.WeightDeltaKg);
+        Assert.Equal(-ab.Deltas.DownforceDeltaKg, ba.Deltas.DownforceDeltaKg);
+        Assert.Equal(-ab.Deltas.WltpRangeDeltaKm, ba.Deltas.WltpRangeDeltaKm);
+        Assert.InRange(Math.Abs(ba.Deltas.ZeroToHundredDeltaSec + ab.Deltas.ZeroToHundredDeltaSec), 0.0, 0.001);
+        Assert.Equal(-ab.Deltas.MonthlyLease5YrDeltaVnd, ba.Deltas.MonthlyLease5YrDeltaVnd);
+        Assert.Equal(-ab.Deltas.CorporateCitNet5YrDeltaVnd, ba.Deltas.CorporateCitNet5YrDeltaVnd);
+        Assert.Equal(ab.Winners.AAdvantageCount, ba.Winners.BAdvantageCount);
+        Assert.Equal(ab.Winners.BAdvantageCount, ba.Winners.AAdvantageCount);
+    }
+
+    [Fact]
+    public async Task CompareConfigurations_CrossModelGt9VsUrbanS_QuantifiesPriceWeightRangeAndSprintTradeoffs()
+    {
+        using var client = _factory.CreateClient();
+        var gt9 = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "obsidian", RimSize: 21, CaliperId: "gold", InteriorId: "chalk",
+            AutonomousFsd: true, AeroPackageId: "forged-carbon", WheelStyleId: "track-mesh");
+        var urban = new ConfigurationQuoteRequest(
+            ModelId: "urbans", PaintId: "lime", RimSize: 19, CaliperId: "obsidian", InteriorId: "weavetek",
+            AutonomousFsd: false, AeroPackageId: "gt-standard", WheelStyleId: "aero-blade");
+
+        var resp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(gt9, urban));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var cmp = await resp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        Assert.NotNull(cmp);
+
+        Assert.True(cmp.Deltas.PriceDeltaVnd < -1_500_000_000L);
+        Assert.True(cmp.Deltas.WeightDeltaKg < -300);
+        Assert.True(cmp.Deltas.WltpRangeDeltaKm < -100);
+        Assert.True(cmp.Deltas.ZeroToHundredDeltaSec > 2.0);
+        Assert.Equal("B", cmp.Winners.PriceWinner);
+        Assert.Equal("B", cmp.Winners.WeightWinner);
+        Assert.Equal("A", cmp.Winners.RangeWinner);
+        Assert.Equal("A", cmp.Winners.SprintWinner);
+        Assert.Equal("B", cmp.Winners.LeaseWinner);
+        Assert.Equal("B", cmp.Winners.CorporateCitWinner);
+    }
+
+    [Fact]
+    public async Task CompareConfigurations_ReferenceSpeedScaling_IncreasesDownforceQuadraticallyWithVelocity()
+    {
+        using var client = _factory.CreateClient();
+        var std = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa",
+            AutonomousFsd: false, AeroPackageId: "gt-standard", WheelStyleId: "aero-blade");
+        var carbon = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa",
+            AutonomousFsd: false, AeroPackageId: "forged-carbon", WheelStyleId: "aero-blade");
+
+        var slowResp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(std, carbon, ReferenceSpeedKmh: 140.0));
+        var fastResp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(std, carbon, ReferenceSpeedKmh: 240.0));
+
+        var slow = await slowResp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        var fast = await fastResp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        Assert.NotNull(slow);
+        Assert.NotNull(fast);
+
+        Assert.True(fast.SpecA.DownforceAtRefSpeedKg > slow.SpecA.DownforceAtRefSpeedKg * 2.5);
+        Assert.True(fast.SpecB.DownforceAtRefSpeedKg > slow.SpecB.DownforceAtRefSpeedKg * 2.5);
+        Assert.True(fast.Deltas.DownforceDeltaKg > slow.Deltas.DownforceDeltaKg * 2.5);
+    }
+
+    [Fact]
+    public async Task CompareConfigurations_CorporateCitRateSensitivity_LowersNet5YrCostAt20PctCitVs0Pct()
+    {
+        using var client = _factory.CreateClient();
+        var specA = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa", AutonomousFsd: true);
+        var specB = new ConfigurationQuoteRequest(
+            ModelId: "crossx", PaintId: "glacier", RimSize: 20, CaliperId: "obsidian", InteriorId: "chalk", AutonomousFsd: true);
+
+        var cit0Resp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(specA, specB, CorporateCitRatePct: 0.0));
+        var cit20Resp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(specA, specB, CorporateCitRatePct: 20.0));
+
+        var cit0 = await cit0Resp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        var cit20 = await cit20Resp.Content.ReadFromJsonAsync<ConfigurationCompareResponse>(JsonOpts);
+        Assert.NotNull(cit0);
+        Assert.NotNull(cit20);
+
+        Assert.True(cit20.SpecA.CorporateCitNet5YrVnd < cit0.SpecA.CorporateCitNet5YrVnd);
+        Assert.True(cit20.SpecB.CorporateCitNet5YrVnd < cit0.SpecB.CorporateCitNet5YrVnd);
+        Assert.True(cit20.SpecA.CorporateCitNet5YrUsd < cit0.SpecA.CorporateCitNet5YrUsd);
+    }
+
+    [Fact]
+    public async Task CompareConfigurations_RejectsInvalidSpecAWith400ProblemDetails()
+    {
+        using var client = _factory.CreateClient();
+        var badSpecA = new ConfigurationQuoteRequest(
+            ModelId: "unknown-ev", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa", AutonomousFsd: false);
+        var validSpecB = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa", AutonomousFsd: false);
+
+        var resp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(badSpecA, validSpecB));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        var body = await resp.Content.ReadAsStringAsync();
+        Assert.Contains("INVALID_CONFIGURATION_COMPARE", body);
+    }
+
+    [Fact]
+    public async Task CompareConfigurations_RejectsInvalidSpecBAndOutOfRangeParametersWith400()
+    {
+        using var client = _factory.CreateClient();
+        var validSpec = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 20, CaliperId: "gold", InteriorId: "nappa", AutonomousFsd: false);
+        var badSpecB = new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "neon-invalid", RimSize: 20, CaliperId: "gold", InteriorId: "nappa", AutonomousFsd: false);
+
+        var badBResp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(validSpec, badSpecB));
+        var badSpeedResp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(validSpec, validSpec, ReferenceSpeedKmh: 500.0));
+        var badCitResp = await client.PostAsJsonAsync(
+            "/api/v1/configurations/compare",
+            new ConfigurationCompareRequest(validSpec, validSpec, CorporateCitRatePct: 45.0));
+
+        Assert.Equal(HttpStatusCode.BadRequest, badBResp.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badSpeedResp.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badCitResp.StatusCode);
     }
 
     private static ReserveTestDriveRequest BuildReserveRequest(

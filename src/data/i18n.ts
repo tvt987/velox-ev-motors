@@ -51,6 +51,10 @@ export interface TranslationDict {
     lightingObsidian: string;
     lightingTunnel: string;
     lightingAlpine: string;
+    lightingPavilion: string;
+    exportPosterBtn: string;
+    exportPosterToast: string;
+    compareSpecsBtn: string;
     metricZeroHundred: string;
     metricWltp: string;
     metricCharge: string;
@@ -81,6 +85,8 @@ export interface TranslationDict {
     exportCsv: string;
     exportMd: string;
     exportJson: string;
+    exportPoster: string;
+    compareBuilds: string;
     bookThisBuild: string;
     savedDrawerTitle: string;
     savedTabBuilds: string;
@@ -91,6 +97,35 @@ export interface TranslationDict {
     deleteBuild: string;
     cancelReservation: string;
     close: string;
+  };
+  compareModal: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    specALabel: string;
+    specBLabel: string;
+    pinLiveToA: string;
+    pinLiveToB: string;
+    swapSpecs: string;
+    loadInStudio: string;
+    presetsLabel: string;
+    presetGtCobalt: string;
+    presetApexCarbon: string;
+    presetCrossxExec: string;
+    presetUrbanKinetic: string;
+    metricHeader: string;
+    deltaHeader: string;
+    metricPrice: string;
+    metricWeight: string;
+    metricDownforce: string;
+    metricRange: string;
+    metricSprint: string;
+    metricCd: string;
+    metricLease: string;
+    metricCitNet: string;
+    advantageTag: string;
+    evenTag: string;
+    summaryScore: string;
   };
   launch: {
     eyebrow: string;
@@ -425,10 +460,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       bookDrive: 'Book Drive',
     },
     hero: {
-      eyebrow: 'VELOX v5.0 ULTRA-FLAGSHIP • 3D HYPERCAR ATELIER, GHOST ARENA & .NET 10',
+      eyebrow: 'VELOX v6.0 ATELIER • PININFARINA-GRADE 3D MONOCOQUE, DAYLIGHT PAVILION & .NET 10',
       headline: 'Engineered Silence. Unfiltered Velocity.',
       subline:
-        'Command Forged Satin Carbon Aero Kits, 10-Spoke Forged Magnesium wheels, 3D Underbody Venturi Wind-Tunnel airflow, head-to-head Ghost Telemetry vs Porsche Taycan Turbo GT & Rimac Nevera, and Corporate CIT 20% Tax-Shield TCO.',
+        'Explore the continuous lofted aerodynamic monocoque in 4 studio environments (incl. Architectural Daylight Pavilion), export 1600×900 bespoke spec posters with QR verification, compare Spec A vs Spec B live, and benchmark Ghost Telemetry vs Porsche Taycan Turbo GT & Rimac Nevera.',
       orbitHint: 'Drag 360° • 7 cinematic angles',
       view3d: '3D Studio',
       viewSide: 'Aero Profile',
@@ -462,6 +497,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       lightingObsidian: 'Obsidian Studio',
       lightingTunnel: 'Midnight Tunnel',
       lightingAlpine: 'Alpine Daylight',
+      lightingPavilion: 'Daylight Pavilion',
+      exportPosterBtn: 'Spec Poster PNG',
+      exportPosterToast: 'Exported 1600×900 Studio Spec Poster PNG',
+      compareSpecsBtn: 'Compare A vs B',
       metricZeroHundred: '0–100 km/h',
       metricWltp: 'WLTP Range',
       metricCharge: '10–80% DC',
@@ -480,7 +519,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       interiorTrim: '07 / Cabin Architecture',
       autonomousTitle: 'Velox Pilot L3+ Autonomous FSD',
       autonomousDesc:
-        'Roof-integrated solid-state LiDAR, Dual Orin-X 508 TOPS compute, Expressway Navigate-on-Pilot & Auto Park.',
+        'Flush windshield-header optical LiDAR slit, Dual Orin-X 508 TOPS compute, Expressway Navigate-on-Pilot & Auto Park.',
       autonomousIncluded: 'ACTIVE ON BUILD',
       autonomousAdd: 'ADD PACKAGE',
       included: 'Included',
@@ -493,6 +532,8 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       exportCsv: 'CSV Specs',
       exportMd: 'Markdown',
       exportJson: 'JSON Quote',
+      exportPoster: 'Export 1600×900 Spec Poster PNG',
+      compareBuilds: 'Compare Spec A vs B',
       bookThisBuild: 'Reserve Showroom Drive',
       savedDrawerTitle: 'Showroom Vault & Saved Garage',
       savedTabBuilds: 'Configurations',
@@ -505,6 +546,36 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       deleteBuild: 'Remove',
       cancelReservation: 'Cancel Pass',
       close: 'Close',
+    },
+    compareModal: {
+      eyebrow: 'DUAL-SPEC BESPOKE BUILD COMPARATOR',
+      title: 'Side-by-Side Configuration Matrix — Spec A vs Spec B',
+      subtitle:
+        'Pin your live atelier build against any benchmark configuration to quantify exact curb weight, 200 km/h active downforce, WLTP range, 0–100 sprint, 5-year lease, and Corporate CIT 20% net effective cost deltas.',
+      specALabel: 'SPEC A',
+      specBLabel: 'SPEC B',
+      pinLiveToA: 'Pin Live Build to A',
+      pinLiveToB: 'Pin Live Build to B',
+      swapSpecs: 'Swap A / B',
+      loadInStudio: 'Load in 3D Studio',
+      presetsLabel: 'Quick Presets',
+      presetGtCobalt: 'GT Nordic Cobalt',
+      presetApexCarbon: 'Forged Carbon Apex-R',
+      presetCrossxExec: 'Cross-X Executive',
+      presetUrbanKinetic: 'Urban-S Kinetic',
+      metricHeader: 'Engineering & Financial Metric',
+      deltaHeader: 'Delta (B vs A)',
+      metricPrice: 'Configured Total Price',
+      metricWeight: 'Effective Curb Weight',
+      metricDownforce: 'Aero Downforce @ 200 km/h',
+      metricRange: 'WLTP Certified Range',
+      metricSprint: '0–100 km/h Sprint',
+      metricCd: 'Effective Drag Coeff (Cd)',
+      metricLease: '5-Yr Monthly Green Lease',
+      metricCitNet: 'Corporate CIT 20% 5-Yr Net Cost',
+      advantageTag: 'ADVANTAGE',
+      evenTag: 'EVEN',
+      summaryScore: 'Category Leads',
     },
     launch: {
       eyebrow: '800V SiC DUAL-MOTOR LAUNCH CONTROL & HARMONIC SYNTH LAB',
@@ -836,7 +907,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — 800V Solid-State Electric Architecture & Flagship Showroom.',
       specsDisclaimer:
         'Physics telemetry, route elevation climb, trade-in indices, and Vietnam 5-year TCO models are computed deterministically client-side.',
-      credit: 'Flagship Hypercar Atelier v5.0 + .NET 10 Dealership API by TVT Studio (Truong Van Tinh).',
+      credit: 'Museum-Grade Hypercar Atelier v6.0 + .NET 10 Dealership API by TVT Studio (Truong Van Tinh).',
     },
   },
   vi: {
@@ -854,10 +925,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       bookDrive: 'Đặt Lái Thử',
     },
     hero: {
-      eyebrow: 'VELOX v5.0 ULTRA-FLAGSHIP • ATELIER HYPERCAR 3D, GHOST ARENA & .NET 10',
+      eyebrow: 'VELOX v6.0 ATELIER • ĐIÊU KHẮC MONOCOQUE 3D, DAYLIGHT PAVILION & .NET 10',
       headline: 'Tĩnh Lặng Tuyệt Đối. Tốc Độ Thuần Khiết.',
       subline:
-        'Tùy biến gói khí động Forged Satin Carbon, mâm Magie đúc 10 chấu Track-Mesh, luồng gió Venturi gầm xe Hầm Gió 3D, đấu Ghost Telemetry với Porsche Taycan Turbo GT & Rimac Nevera cùng mô hình Lá chắn Thuế TNDN 20%.',
+        'Khám phá thân vỏ nguyên khối khí động học trong 4 không gian ánh sáng (gồm Architectural Daylight Pavilion), xuất Poster 1600×900 PNG kèm mã QR xác thực, so sánh đối kháng Spec A vs Spec B và đấu Ghost Telemetry.',
       orbitHint: 'Kéo xoay 360° • 7 góc quay điện ảnh',
       view3d: 'Studio 3D',
       viewSide: 'Khí Động Học',
@@ -891,6 +962,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       lightingObsidian: 'Obsidian Studio',
       lightingTunnel: 'Midnight Tunnel',
       lightingAlpine: 'Alpine Daylight',
+      lightingPavilion: 'Daylight Pavilion',
+      exportPosterBtn: 'Xuất Poster PNG',
+      exportPosterToast: 'Đã xuất Poster Thông Số 1600×900 PNG',
+      compareSpecsBtn: 'So Sánh A vs B',
       metricZeroHundred: '0–100 km/h',
       metricWltp: 'Chuẩn WLTP',
       metricCharge: 'Sạc 10–80%',
@@ -909,7 +984,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       interiorTrim: '07 / Kiến Trúc Nội Thất',
       autonomousTitle: 'Gói Tự Lái Velox Pilot L3+ FSD',
       autonomousDesc:
-        'Cảm biến LiDAR thể rắn gắn mui, chip kép Orin-X 508 TOPS, dẫn đường cao tốc tự động & tự đỗ xe.',
+        'Khe cảm biến quang học LiDAR ẩn chìm mép kính lái, chip kép Orin-X 508 TOPS, dẫn đường cao tốc tự động & tự đỗ xe.',
       autonomousIncluded: 'ĐÃ KÍCH HOẠT',
       autonomousAdd: 'THÊM GÓI FSD',
       included: 'Tiêu chuẩn',
@@ -922,6 +997,8 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       exportCsv: 'Xuất CSV',
       exportMd: 'Markdown',
       exportJson: 'Báo Giá JSON',
+      exportPoster: 'Xuất Poster Thông Số 1600×900 PNG',
+      compareBuilds: 'So Sánh Cấu Hình A vs B',
       bookThisBuild: 'Đặt Lịch Lái Thử',
       savedDrawerTitle: 'Kho Lưu Cấu Hình & Lịch Hẹn',
       savedTabBuilds: 'Cấu Hình Xe',
@@ -934,6 +1011,36 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       deleteBuild: 'Xóa',
       cancelReservation: 'Hủy Thẻ',
       close: 'Đóng',
+    },
+    compareModal: {
+      eyebrow: 'SO SÁNH ĐỐI KHÁNG HAI CẤU HÌNH ĐỘC BẢN',
+      title: 'Ma Trận Đối Chiếu Trực Tiếp — Spec A vs Spec B',
+      subtitle:
+        'Ghim cấu hình đang tùy chỉnh để đối chiếu chính xác chênh lệch trọng lượng, lực ép khí động ở 200 km/h, quãng đường WLTP, tăng tốc 0–100, tiền thuê 5 năm và chi phí ròng CIT 20%.',
+      specALabel: 'CẤU HÌNH A',
+      specBLabel: 'CẤU HÌNH B',
+      pinLiveToA: 'Ghim Xe Hiện Tại -> A',
+      pinLiveToB: 'Ghim Xe Hiện Tại -> B',
+      swapSpecs: 'Đảo A / B',
+      loadInStudio: 'Nạp Vào Studio 3D',
+      presetsLabel: 'Mẫu Cấu Hình Nhanh',
+      presetGtCobalt: 'GT Nordic Cobalt',
+      presetApexCarbon: 'Forged Carbon Apex-R',
+      presetCrossxExec: 'Cross-X Doanh Nhân',
+      presetUrbanKinetic: 'Urban-S Đô Thị',
+      metricHeader: 'Thông Số Kỹ Thuật & Tài Chính',
+      deltaHeader: 'Chênh Lệch (B so với A)',
+      metricPrice: 'Tổng Giá Cấu Hình',
+      metricWeight: 'Trọng Lượng Hiệu Dụng',
+      metricDownforce: 'Lực Ép Khí Động @ 200 km/h',
+      metricRange: 'Quãng Đường Chuẩn WLTP',
+      metricSprint: 'Tăng Tốc 0–100 km/h',
+      metricCd: 'Hệ Số Cản Gió (Cd)',
+      metricLease: 'Thuê Xanh 5 Năm / Tháng',
+      metricCitNet: 'Chi Phí Ròng Doanh Nghiệp CIT 20%',
+      advantageTag: 'ƯU THẾ',
+      evenTag: 'CÂN BẰNG',
+      summaryScore: 'Hạng Mục Dẫn Đầu',
     },
     launch: {
       eyebrow: 'ĐỀ PA LAUNCH CONTROL 800V SiC & TỔNG HỢP ÂM THANH EV',
@@ -1264,7 +1371,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — Kiến Trúc Pin Thể Rắn 800V & Showroom Trải Nghiệm Đầu Bảng.',
       specsDisclaimer:
         'Thông số vật lý, mô phỏng leo đèo, định giá thu cũ và mô hình TCO 5 năm tại Việt Nam được tính toán trực tiếp trên trình duyệt.',
-      credit: 'Atelier Hypercar Thương Mại v5.0 + .NET 10 Dealership API bởi TVT Studio (Trương Văn Tình).',
+      credit: 'Atelier Hypercar Điêu Khắc v6.0 + .NET 10 Dealership API bởi TVT Studio (Trương Văn Tình).',
     },
   },
 };

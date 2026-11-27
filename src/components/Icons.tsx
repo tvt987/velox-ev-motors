@@ -357,3 +357,32 @@ export function IconTaxShield(props: IconProps) {
     </svg>
   );
 }
+
+export function IconPosterExport(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="2.5" y="3.5" width="15" height="11" rx="1.5" />
+      <path d="M5.5 11.5L8.5 8.5L11 10.8L13.5 8.2L15.5 10.2" />
+      <circle cx="6.8" cy="6.8" r="1" fill="currentColor" />
+      <path d="M10 14.5V17.5M7.5 17.5H12.5" />
+    </svg>
+  );
+}
+
+export function IconSwapArrows(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M3.5 7H16.5M13.5 4L16.5 7L13.5 10" />
+      <path d="M16.5 13H3.5M6.5 10L3.5 13L6.5 16" />
+    </svg>
+  );
+}
+
+export function IconPinBuild(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M6.5 3.5H13.5L12.5 8.5L15 11V12.5H5V11L7.5 8.5L6.5 3.5Z" />
+      <path d="M10 12.5V17.5" />
+    </svg>
+  );
+}

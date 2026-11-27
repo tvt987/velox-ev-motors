@@ -5,6 +5,10 @@ namespace Velox.Domain.Services;
 
 public sealed class VehiclePricingEngine
 {
+    private const double GravityMs2 = 9.80665;
+    private const double AutoWingThresholdKmh = 120.0;
+    private static readonly CorporateTaxShieldEngine TaxShieldEngine = new();
+
     public string GenerateBuildCode(
         string modelId,
         string paintId,
@@ -301,6 +305,195 @@ public sealed class VehiclePricingEngine
             TotalInterestVnd: totalInterestVnd,
             TotalPayableVnd: totalPayableVnd,
             EffectiveAprPct: aprPct);
+    }
+
+    public (ConfigurationCompareResponse? Comparison, string? ValidationError) CompareConfigurations(
+        ConfigurationCompareRequest request)
+    {
+        if (request.SpecA is null || request.SpecB is null)
+        {
+            return (null, "Both SpecA and SpecB vehicle configurations are required.");
+        }
+
+        if (request.ReferenceSpeedKmh is < 80.0 or > 285.0)
+        {
+            return (null, "ReferenceSpeedKmh must be between 80 and 285 km/h.");
+        }
+
+        if (request.CorporateCitRatePct is < 0.0 or > 35.0)
+        {
+            return (null, "CorporateCitRatePct must be between 0 and 35.");
+        }
+
+        var (quoteA, errA) = ComputeQuote(request.SpecA);
+        if (errA is not null || quoteA is null)
+        {
+            return (null, $"SpecA validation failed: {errA}");
+        }
+
+        var (quoteB, errB) = ComputeQuote(request.SpecB);
+        if (errB is not null || quoteB is null)
+        {
+            return (null, $"SpecB validation failed: {errB}");
+        }
+
+        var snapA = BuildComparisonSnapshot(
+            request.SpecA,
+            quoteA,
+            request.ReferenceSpeedKmh,
+            request.CorporateCitRatePct);
+        var snapB = BuildComparisonSnapshot(
+            request.SpecB,
+            quoteB,
+            request.ReferenceSpeedKmh,
+            request.CorporateCitRatePct);
+
+        var deltas = new ConfigurationComparisonDeltas(
+            PriceDeltaVnd: snapB.TotalPriceVnd - snapA.TotalPriceVnd,
+            PriceDeltaUsd: snapB.TotalPriceUsd - snapA.TotalPriceUsd,
+            WeightDeltaKg: snapB.EffectiveWeightKg - snapA.EffectiveWeightKg,
+            DownforceDeltaKg: snapB.DownforceAtRefSpeedKg - snapA.DownforceAtRefSpeedKg,
+            EffectiveCdDelta: Math.Round(snapB.EffectiveCd - snapA.EffectiveCd, 3, MidpointRounding.AwayFromZero),
+            WltpRangeDeltaKm: snapB.WltpRangeKm - snapA.WltpRangeKm,
+            ZeroToHundredDeltaSec: Math.Round(snapB.ZeroToHundredSec - snapA.ZeroToHundredSec, 2, MidpointRounding.AwayFromZero),
+            MonthlyLease5YrDeltaVnd: snapB.MonthlyLease5YrVnd - snapA.MonthlyLease5YrVnd,
+            CorporateCitNet5YrDeltaVnd: snapB.CorporateCitNet5YrVnd - snapA.CorporateCitNet5YrVnd);
+
+        var priceWinner = PickLowerWinner(snapA.TotalPriceVnd, snapB.TotalPriceVnd);
+        var weightWinner = PickLowerWinner(snapA.EffectiveWeightKg, snapB.EffectiveWeightKg);
+        var downforceWinner = PickHigherWinner(snapA.DownforceAtRefSpeedKg, snapB.DownforceAtRefSpeedKg);
+        var rangeWinner = PickHigherWinner(snapA.WltpRangeKm, snapB.WltpRangeKm);
+        var sprintWinner = PickLowerWinner(snapA.ZeroToHundredSec, snapB.ZeroToHundredSec, 0.005);
+        var leaseWinner = PickLowerWinner(snapA.MonthlyLease5YrVnd, snapB.MonthlyLease5YrVnd);
+        var citWinner = PickLowerWinner(snapA.CorporateCitNet5YrVnd, snapB.CorporateCitNet5YrVnd);
+
+        var allWinners = new[]
+        {
+            priceWinner,
+            weightWinner,
+            downforceWinner,
+            rangeWinner,
+            sprintWinner,
+            leaseWinner,
+            citWinner
+        };
+
+        var winners = new ConfigurationComparisonWinners(
+            PriceWinner: priceWinner,
+            WeightWinner: weightWinner,
+            DownforceWinner: downforceWinner,
+            RangeWinner: rangeWinner,
+            SprintWinner: sprintWinner,
+            LeaseWinner: leaseWinner,
+            CorporateCitWinner: citWinner,
+            AAdvantageCount: allWinners.Count(w => w == "A"),
+            BAdvantageCount: allWinners.Count(w => w == "B"),
+            TieCount: allWinners.Count(w => w == "tie"));
+
+        var result = new ConfigurationCompareResponse(
+            SpecA: snapA,
+            SpecB: snapB,
+            Deltas: deltas,
+            Winners: winners,
+            ReferenceSpeedKmh: request.ReferenceSpeedKmh,
+            CorporateCitRatePct: request.CorporateCitRatePct,
+            ComparedAtUtc: DateTimeOffset.UtcNow);
+
+        return (result, null);
+    }
+
+    public static int ComputeDownforceAtSpeedKg(
+        EvModelSpec model,
+        AeroPackageOption aeroPackage,
+        double speedKmh,
+        bool manualWingDeployed = true,
+        double ambientTempC = 26.0)
+    {
+        var clampedSpeed = Math.Clamp(speedKmh, 0.0, model.TopSpeedKmh);
+        var speedMs = clampedSpeed / 3.6;
+        var airDensity = Math.Round(101_325.0 / (287.05 * (ambientTempC + 273.15)), 4, MidpointRounding.AwayFromZero);
+
+        var wingAuto = clampedSpeed > AutoWingThresholdKmh;
+        var wingActive = manualWingDeployed || wingAuto;
+        var wingAngleDeg = !wingActive
+            ? 0.0
+            : clampedSpeed <= AutoWingThresholdKmh
+                ? 14.0
+                : Math.Round(Math.Min(26.0, 14.0 + ((clampedSpeed - AutoWingThresholdKmh) / 140.0) * 12.0), 1, MidpointRounding.AwayFromZero);
+
+        var baseCl = (model.Id.Equals("gt9", StringComparison.OrdinalIgnoreCase)
+            ? 0.24
+            : model.Id.Equals("urbans", StringComparison.OrdinalIgnoreCase)
+                ? 0.16
+                : 0.14) + aeroPackage.DownforceClBonus;
+        var wingCl = wingActive ? 0.22 + (wingAngleDeg / 26.0) * 0.28 : 0.0;
+        var downforceN = 0.5 * airDensity * (baseCl + wingCl) * model.FrontalAreaM2 * speedMs * speedMs;
+        return (int)Math.Round(downforceN / GravityMs2, MidpointRounding.AwayFromZero);
+    }
+
+    private static ConfigurationComparisonSnapshot BuildComparisonSnapshot(
+        ConfigurationQuoteRequest request,
+        ConfigurationQuoteResponse quote,
+        double referenceSpeedKmh,
+        double corporateCitRatePct)
+    {
+        var model = VeloxCatalog.Models[quote.ModelId];
+        var aeroKey = string.IsNullOrWhiteSpace(request.AeroPackageId) ? "gt-standard" : request.AeroPackageId;
+        var aero = VeloxCatalog.AeroPackages[aeroKey];
+
+        var downforceKg = ComputeDownforceAtSpeedKg(model, aero, referenceSpeedKmh, manualWingDeployed: true, ambientTempC: 26.0);
+
+        const int months = 60;
+        var leaseResidual = (long)Math.Round(quote.TotalPriceVnd * 0.35, MidpointRounding.AwayFromZero);
+        const double moneyFactor = 6.8 / 2400.0;
+        var monthlyDepr = (quote.TotalPriceVnd - leaseResidual) / (double)months;
+        var monthlyFinance = (quote.TotalPriceVnd + leaseResidual) * moneyFactor;
+        var monthlyLeaseVnd = (long)Math.Round(monthlyDepr + monthlyFinance + 1_800_000.0, MidpointRounding.AwayFromZero);
+        var monthlyLeaseUsd = (long)Math.Round(monthlyLeaseVnd / VeloxCatalog.VndPerUsd, MidpointRounding.AwayFromZero);
+
+        var (shield, _) = TaxShieldEngine.Compute(new CorporateTaxShieldRequest(
+            ModelId: quote.ModelId,
+            VehiclePriceOverrideVnd: quote.TotalPriceVnd,
+            FleetSize: 1,
+            CorporateCitRatePct: corporateCitRatePct));
+
+        var citNet5YrVnd = shield?.CorporateCitOption.FiveYearNetEffectiveCostVnd ?? quote.TotalPriceVnd;
+        var citNet5YrUsd = (long)Math.Round(citNet5YrVnd / VeloxCatalog.VndPerUsd, MidpointRounding.AwayFromZero);
+
+        return new ConfigurationComparisonSnapshot(
+            BuildCode: quote.BuildCode,
+            ModelId: quote.ModelId,
+            ModelName: quote.ModelName,
+            PaintName: quote.PaintName,
+            AeroPackageName: quote.AeroPackageName,
+            RimName: quote.RimName,
+            WheelStyleName: quote.WheelStyleName,
+            CaliperName: quote.CaliperName,
+            InteriorName: quote.InteriorName,
+            AutonomousFsd: quote.AutonomousFsd,
+            TotalPriceVnd: quote.TotalPriceVnd,
+            TotalPriceUsd: quote.TotalPriceUsd,
+            EffectiveWeightKg: quote.EffectiveWeightKg,
+            DownforceAtRefSpeedKg: downforceKg,
+            EffectiveCd: quote.EffectiveCd,
+            WltpRangeKm: quote.WltpRangeKm,
+            ZeroToHundredSec: quote.ZeroToHundredSec,
+            MonthlyLease5YrVnd: monthlyLeaseVnd,
+            MonthlyLease5YrUsd: monthlyLeaseUsd,
+            CorporateCitNet5YrVnd: citNet5YrVnd,
+            CorporateCitNet5YrUsd: citNet5YrUsd);
+    }
+
+    private static string PickLowerWinner(double a, double b, double epsilon = 0.0)
+    {
+        if (Math.Abs(a - b) <= epsilon) return "tie";
+        return a < b ? "A" : "B";
+    }
+
+    private static string PickHigherWinner(double a, double b, double epsilon = 0.0)
+    {
+        if (Math.Abs(a - b) <= epsilon) return "tie";
+        return a > b ? "A" : "B";
     }
 
     private static string ToBase36(uint value)

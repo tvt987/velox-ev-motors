@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import type { TranslationDict } from '../data/i18n';
 import {
   AERO_PACKAGE_LIST,
@@ -33,6 +33,7 @@ import {
   IconCarbonAero,
   IconChassis,
   IconCheck,
+  IconCompare,
   IconCube3D,
   IconDownload,
   IconGauge,
@@ -41,6 +42,7 @@ import {
   IconLidar,
   IconLighting,
   IconOrbit,
+  IconPosterExport,
   IconPrinter,
   IconSpoiler,
   IconXray,
@@ -57,6 +59,8 @@ interface ConfiguratorStudioProps {
   onUpdateConfig: (patch: Partial<BuildConfig>) => void;
   onChangeDriveMode: (mode: DriveMode) => void;
   onSaveBuild: () => void;
+  onOpenCompare: () => void;
+  onNotify: (message: string) => void;
   onPrintDossier: () => void;
   onExportCsv: () => void;
   onExportMd: () => void;
@@ -75,6 +79,8 @@ export function ConfiguratorStudio({
   onUpdateConfig,
   onChangeDriveMode,
   onSaveBuild,
+  onOpenCompare,
+  onNotify,
   onPrintDossier,
   onExportCsv,
   onExportMd,
@@ -91,6 +97,48 @@ export function ConfiguratorStudio({
   const [windTunnelOn, setWindTunnelOn] = useState(false);
   const [rollingSpeedKmh, setRollingSpeedKmh] = useState(0);
   const [lightingEnv, setLightingEnv] = useState<LightingEnv>('obsidian');
+  const [exportingPoster, setExportingPoster] = useState(false);
+  const [lastPosterMeta, setLastPosterMeta] = useState<{
+    filename: string;
+    width: number;
+    height: number;
+    bytes: number;
+  } | null>(null);
+
+  const captureCanvasRef = useRef<(() => HTMLCanvasElement | null) | null>(null);
+
+  const handleCaptureReady = useCallback(
+    (captureFn: (() => HTMLCanvasElement | null) | null) => {
+      captureCanvasRef.current = captureFn;
+    },
+    [],
+  );
+
+  const handleExportStudioPoster = useCallback(async () => {
+    if (exportingPoster) return;
+    setExportingPoster(true);
+    try {
+      const { renderBuildPosterToDataUrl, triggerPngDownload } = await import(
+        '../engines/buildPosterEngine'
+      );
+      const sourceCanvas = viewMode === '3d' ? (captureCanvasRef.current?.() ?? null) : null;
+      const result = renderBuildPosterToDataUrl(spec, {
+        sourceCanvas,
+        lang,
+        lightingEnv,
+      });
+      triggerPngDownload(result.dataUrl, result.filename);
+      setLastPosterMeta({
+        filename: result.filename,
+        width: result.width,
+        height: result.height,
+        bytes: result.dataUrl.length,
+      });
+      onNotify(`${t.hero.exportPosterToast} (${result.filename})`);
+    } finally {
+      setExportingPoster(false);
+    }
+  }, [exportingPoster, lang, lightingEnv, onNotify, spec, t.hero.exportPosterToast, viewMode]);
 
   const aeroTelemetry = useMemo(
     () => computeAeroTelemetry(spec, rollingSpeedKmh, spoilerDeployed, 26),
@@ -136,6 +184,7 @@ export function ConfiguratorStudio({
     { id: 'obsidian', label: t.hero.lightingObsidian },
     { id: 'tunnel', label: t.hero.lightingTunnel },
     { id: 'alpine', label: t.hero.lightingAlpine },
+    { id: 'pavilion', label: t.hero.lightingPavilion },
   ];
 
   const driveModes: Array<{ id: DriveMode; label: string }> = [
@@ -182,12 +231,16 @@ export function ConfiguratorStudio({
     },
   ];
 
+  const isDaylightStage = viewMode === '3d' && (lightingEnv === 'alpine' || lightingEnv === 'pavilion');
+
   const stageBackdropClass =
-    viewMode === '3d' && lightingEnv === 'alpine'
-      ? 'bg-gradient-to-b from-[#e8edf5] via-[#dfe6f0] to-[#cfd8e6]'
-      : viewMode === '3d' && lightingEnv === 'tunnel'
-        ? 'bg-gradient-to-b from-[#040915] via-[#061124] to-[#030711]'
-        : 'stage-radial';
+    viewMode === '3d' && lightingEnv === 'pavilion'
+      ? 'bg-gradient-to-b from-[#f5f2eb] via-[#eae5dc] to-[#dcd5c9]'
+      : viewMode === '3d' && lightingEnv === 'alpine'
+        ? 'bg-gradient-to-b from-[#e8edf5] via-[#dfe6f0] to-[#cfd8e6]'
+        : viewMode === '3d' && lightingEnv === 'tunnel'
+          ? 'bg-gradient-to-b from-[#040915] via-[#061124] to-[#030711]'
+          : 'stage-radial';
 
   const activeWing = spoilerDeployed || aeroTelemetry.wingAutoDeployed;
 
@@ -334,6 +387,7 @@ export function ConfiguratorStudio({
                       downforceKg={aeroTelemetry.downforceKg}
                       powerDrawKw={aeroTelemetry.totalDrawKw}
                       lightingEnv={lightingEnv}
+                      onCaptureReady={handleCaptureReady}
                     />
                   </Suspense>
                 ) : (
@@ -349,9 +403,7 @@ export function ConfiguratorStudio({
                 <div
                   data-testid="stage-spec-watermark"
                   className={`pointer-events-none absolute top-3 left-3.5 hidden font-mono-tech text-[10px] tracking-[0.14em] uppercase sm:block ${
-                    viewMode === '3d' && lightingEnv === 'alpine'
-                      ? 'text-slate-600'
-                      : 'text-[var(--muted)]'
+                    isDaylightStage ? 'text-slate-700' : 'text-[var(--muted)]'
                   }`}
                 >
                   {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} •{' '}
@@ -1099,6 +1151,43 @@ export function ConfiguratorStudio({
                   </button>
 
                   <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="btn-export-poster"
+                      disabled={exportingPoster}
+                      onClick={handleExportStudioPoster}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--lime)]/70 bg-[var(--lime-soft)] px-2.5 py-2 text-xs font-semibold text-[var(--lime)] transition-colors hover:bg-[var(--lime)] hover:text-[#090b0f] disabled:opacity-60 cursor-pointer"
+                    >
+                      <IconPosterExport className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{t.hero.exportPosterBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-open-compare"
+                      onClick={onOpenCompare}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--cobalt-bright)]/70 bg-[var(--cobalt-soft)] px-2.5 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--cobalt)] hover:text-white cursor-pointer"
+                    >
+                      <IconCompare className="h-3.5 w-3.5 shrink-0 text-[var(--cobalt-bright)]" />
+                      <span className="truncate">{t.hero.compareSpecsBtn}</span>
+                    </button>
+                  </div>
+
+                  {lastPosterMeta && (
+                    <div
+                      data-testid="poster-export-badge"
+                      data-poster-width={lastPosterMeta.width}
+                      data-poster-height={lastPosterMeta.height}
+                      data-poster-bytes={lastPosterMeta.bytes}
+                      className="mt-2 flex items-center justify-between rounded-lg border border-[var(--lime)]/40 bg-[var(--surface)] px-2.5 py-1.5 font-mono-tech text-[10px] text-[var(--lime)]"
+                    >
+                      <span className="truncate">{lastPosterMeta.filename}</span>
+                      <span className="shrink-0">
+                        {lastPosterMeta.width}×{lastPosterMeta.height} PNG
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-2 grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       data-testid="btn-save-build"

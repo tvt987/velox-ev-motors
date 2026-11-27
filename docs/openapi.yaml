@@ -1,13 +1,14 @@
 openapi: 3.1.0
 info:
   title: Velox EV Motors Dealership & Telemetry API
-  version: 5.0.0
-  summary: Deterministic 800V EV pricing, Corporate CIT 20% Tax-Shield TCO, idempotent test-drive slot locking, circuit physics, and head-to-head ghost telemetry.
+  version: 6.0.0
+  summary: Deterministic 800V EV pricing, Dual-Spec Build Comparator, Corporate CIT 20% Tax-Shield TCO, idempotent test-drive slot locking, circuit physics, and head-to-head ghost telemetry.
   description: >
-    Clean Architecture .NET 10 Minimal API powering the Velox EV Motors v5.0 ultra-flagship showroom monorepo.
-    Provides server-verified vehicle configuration quotes (including Forged Satin Carbon Aero Kit & Track-Mesh
-    10-Spoke Forged Mag wheel architecture), Cash vs 5-Year Lease vs Corporate CIT 20% Depreciation Tax-Shield
-    modeling against a 9.8B VND luxury ICE benchmark, double-booking-safe test-drive reservations enforced via
+    Clean Architecture .NET 10 Minimal API powering the Velox EV Motors v6.0 museum-grade showroom monorepo.
+    Provides server-verified vehicle configuration quotes, side-by-side Dual-Spec Build Comparator
+    (/api/v1/configurations/compare) returning exact VND/USD, curb weight, 200 km/h downforce, WLTP range,
+    0-100 sprint, 5-year lease, and Corporate CIT 20% deltas, Cash vs 5-Year Lease vs Corporate CIT 20%
+    Depreciation Tax-Shield modeling, double-booking-safe test-drive reservations enforced via
     Idempotency-Key + Optimistic Concurrency version tokens, and 12-sector head-to-head ghost telemetry vs
     Porsche Taycan Turbo GT and Rimac Nevera.
   contact:
@@ -82,6 +83,51 @@ paths:
                 $ref: "#/components/schemas/ConfigurationQuoteResponse"
         "400":
           description: Invalid configuration parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/configurations/compare:
+    post:
+      tags: [Configurator]
+      operationId: compareVehicleConfigurations
+      summary: Compare 2 bespoke vehicle configurations (Spec A vs Spec B) returning exact engineering and financial deltas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigurationCompareRequest"
+            example:
+              specA:
+                modelId: gt9
+                paintId: cobalt
+                rimSize: 20
+                caliperId: gold
+                interiorId: nappa
+                autonomousFsd: true
+                aeroPackageId: gt-standard
+                wheelStyleId: aero-blade
+              specB:
+                modelId: gt9
+                paintId: magma
+                rimSize: 21
+                caliperId: red
+                interiorId: nappa
+                autonomousFsd: false
+                aeroPackageId: forged-carbon
+                wheelStyleId: track-mesh
+              referenceSpeedKmh: 200
+              corporateCitRatePct: 20
+      responses:
+        "200":
+          description: Side-by-side configuration comparison computed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigurationCompareResponse"
+        "400":
+          description: Invalid SpecA, SpecB, referenceSpeedKmh, or corporateCitRatePct parameter
           content:
             application/problem+json:
               schema:
@@ -287,7 +333,7 @@ components:
           example: velox-dealership-api
         version:
           type: string
-          example: 5.0.0
+          example: 6.0.0
         runtime:
           type: string
           example: 10.0.12
@@ -454,6 +500,100 @@ components:
         quotedAtUtc: { type: string, format: date-time }
         aeroPackageName: { type: string, example: Forged Satin Carbon Aero Kit }
         wheelStyleName: { type: string, example: Track-Mesh 10-Spoke Forged Mag }
+    ConfigurationCompareRequest:
+      type: object
+      required: [specA, specB]
+      properties:
+        specA:
+          $ref: "#/components/schemas/ConfigurationQuoteRequest"
+        specB:
+          $ref: "#/components/schemas/ConfigurationQuoteRequest"
+        referenceSpeedKmh:
+          type: number
+          minimum: 80
+          maximum: 285
+          default: 200.0
+        corporateCitRatePct:
+          type: number
+          minimum: 0
+          maximum: 35
+          default: 20.0
+    ConfigurationComparisonSnapshot:
+      type: object
+      required:
+        - buildCode
+        - modelId
+        - modelName
+        - totalPriceVnd
+        - totalPriceUsd
+        - effectiveWeightKg
+        - downforceAtRefSpeedKg
+        - wltpRangeKm
+        - zeroToHundredSec
+        - monthlyLease5YrVnd
+        - corporateCitNet5YrVnd
+      properties:
+        buildCode: { type: string }
+        modelId: { type: string }
+        modelName: { type: string }
+        paintName: { type: string }
+        aeroPackageName: { type: string }
+        rimName: { type: string }
+        wheelStyleName: { type: string }
+        caliperName: { type: string }
+        interiorName: { type: string }
+        autonomousFsd: { type: boolean }
+        totalPriceVnd: { type: integer, format: int64 }
+        totalPriceUsd: { type: integer, format: int64 }
+        effectiveWeightKg: { type: integer }
+        downforceAtRefSpeedKg: { type: integer }
+        effectiveCd: { type: number }
+        wltpRangeKm: { type: integer }
+        zeroToHundredSec: { type: number }
+        monthlyLease5YrVnd: { type: integer, format: int64 }
+        monthlyLease5YrUsd: { type: integer, format: int64 }
+        corporateCitNet5YrVnd: { type: integer, format: int64 }
+        corporateCitNet5YrUsd: { type: integer, format: int64 }
+    ConfigurationComparisonDeltas:
+      type: object
+      properties:
+        priceDeltaVnd: { type: integer, format: int64 }
+        priceDeltaUsd: { type: integer, format: int64 }
+        weightDeltaKg: { type: integer }
+        downforceDeltaKg: { type: integer }
+        effectiveCdDelta: { type: number }
+        wltpRangeDeltaKm: { type: integer }
+        zeroToHundredDeltaSec: { type: number }
+        monthlyLease5YrDeltaVnd: { type: integer, format: int64 }
+        corporateCitNet5YrDeltaVnd: { type: integer, format: int64 }
+    ConfigurationComparisonWinners:
+      type: object
+      properties:
+        priceWinner: { type: string, enum: [A, B, tie] }
+        weightWinner: { type: string, enum: [A, B, tie] }
+        downforceWinner: { type: string, enum: [A, B, tie] }
+        rangeWinner: { type: string, enum: [A, B, tie] }
+        sprintWinner: { type: string, enum: [A, B, tie] }
+        leaseWinner: { type: string, enum: [A, B, tie] }
+        corporateCitWinner: { type: string, enum: [A, B, tie] }
+        aAdvantageCount: { type: integer }
+        bAdvantageCount: { type: integer }
+        tieCount: { type: integer }
+    ConfigurationCompareResponse:
+      type: object
+      required: [specA, specB, deltas, winners, referenceSpeedKmh, corporateCitRatePct, comparedAtUtc]
+      properties:
+        specA:
+          $ref: "#/components/schemas/ConfigurationComparisonSnapshot"
+        specB:
+          $ref: "#/components/schemas/ConfigurationComparisonSnapshot"
+        deltas:
+          $ref: "#/components/schemas/ConfigurationComparisonDeltas"
+        winners:
+          $ref: "#/components/schemas/ConfigurationComparisonWinners"
+        referenceSpeedKmh: { type: number }
+        corporateCitRatePct: { type: number }
+        comparedAtUtc: { type: string, format: date-time }
     ReserveTestDriveRequest:
       type: object
       required: [showroomId, date, timeSlot, customerName, customerEmail, customerPhone, modelId, buildCode]

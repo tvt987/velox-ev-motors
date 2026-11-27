@@ -76,3 +76,64 @@ public sealed record ConfigurationQuoteResponse(
     DateTimeOffset QuotedAtUtc,
     string AeroPackageName = "Grand Touring Standard",
     string WheelStyleName = "Aero-Blade 21\"");
+
+public sealed record ConfigurationCompareRequest(
+    ConfigurationQuoteRequest SpecA,
+    ConfigurationQuoteRequest SpecB,
+    double ReferenceSpeedKmh = 200.0,
+    double CorporateCitRatePct = 20.0);
+
+public sealed record ConfigurationComparisonSnapshot(
+    string BuildCode,
+    string ModelId,
+    string ModelName,
+    string PaintName,
+    string AeroPackageName,
+    string RimName,
+    string WheelStyleName,
+    string CaliperName,
+    string InteriorName,
+    bool AutonomousFsd,
+    long TotalPriceVnd,
+    long TotalPriceUsd,
+    int EffectiveWeightKg,
+    int DownforceAtRefSpeedKg,
+    double EffectiveCd,
+    int WltpRangeKm,
+    double ZeroToHundredSec,
+    long MonthlyLease5YrVnd,
+    long MonthlyLease5YrUsd,
+    long CorporateCitNet5YrVnd,
+    long CorporateCitNet5YrUsd);
+
+public sealed record ConfigurationComparisonDeltas(
+    long PriceDeltaVnd,
+    long PriceDeltaUsd,
+    int WeightDeltaKg,
+    int DownforceDeltaKg,
+    double EffectiveCdDelta,
+    int WltpRangeDeltaKm,
+    double ZeroToHundredDeltaSec,
+    long MonthlyLease5YrDeltaVnd,
+    long CorporateCitNet5YrDeltaVnd);
+
+public sealed record ConfigurationComparisonWinners(
+    string PriceWinner,
+    string WeightWinner,
+    string DownforceWinner,
+    string RangeWinner,
+    string SprintWinner,
+    string LeaseWinner,
+    string CorporateCitWinner,
+    int AAdvantageCount,
+    int BAdvantageCount,
+    int TieCount);
+
+public sealed record ConfigurationCompareResponse(
+    ConfigurationComparisonSnapshot SpecA,
+    ConfigurationComparisonSnapshot SpecB,
+    ConfigurationComparisonDeltas Deltas,
+    ConfigurationComparisonWinners Winners,
+    double ReferenceSpeedKmh,
+    double CorporateCitRatePct,
+    DateTimeOffset ComparedAtUtc);

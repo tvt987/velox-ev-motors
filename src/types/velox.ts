@@ -27,7 +27,7 @@ export type CameraPreset =
   | 'cockpit'
   | 'gullwing'
   | 'xray';
-export type LightingEnv = 'obsidian' | 'tunnel' | 'alpine';
+export type LightingEnv = 'obsidian' | 'tunnel' | 'alpine' | 'pavilion';
 export type ShowroomId = 'hcmc' | 'hanoi' | 'danang';
 export type CircuitId = 'saigon-wet' | 'dainam-dry' | 'nurburgring';
 
@@ -735,4 +735,98 @@ export interface CorporateTaxShieldResult {
   leaseOption: OwnershipOptionBreakdown;
   corporateCitOption: OwnershipOptionBreakdown;
   recommendedStructure: OwnershipStructureId;
+}
+
+export type BuildComparePresetId =
+  | 'gt-cobalt'
+  | 'apex-carbon'
+  | 'crossx-exec'
+  | 'urban-kinetic';
+
+export type CompareWinner = 'A' | 'B' | 'tie';
+
+export interface BuildCompareSnapshot {
+  label: string;
+  config: BuildConfig;
+  spec: ComputedBuildSpec;
+  downforceAt200Kg: number;
+  monthlyLease5YrVnd: number;
+  monthlyLease5YrUsd: number;
+  corporateCitNet5YrVnd: number;
+  corporateCitNet5YrUsd: number;
+  corporateCitTaxShieldVnd: number;
+}
+
+export interface BuildCompareDeltas {
+  priceDeltaVnd: number;
+  priceDeltaUsd: number;
+  weightDeltaKg: number;
+  downforceDeltaKg: number;
+  effectiveCdDelta: number;
+  wltpRangeDeltaKm: number;
+  zeroToHundredDeltaSec: number;
+  monthlyLeaseDeltaVnd: number;
+  corporateCitNetDeltaVnd: number;
+}
+
+export interface BuildCompareWinners {
+  priceWinner: CompareWinner;
+  weightWinner: CompareWinner;
+  downforceWinner: CompareWinner;
+  rangeWinner: CompareWinner;
+  sprintWinner: CompareWinner;
+  leaseWinner: CompareWinner;
+  corporateCitWinner: CompareWinner;
+  aAdvantageCount: number;
+  bAdvantageCount: number;
+  tieCount: number;
+}
+
+export interface BuildComparisonResult {
+  specA: BuildCompareSnapshot;
+  specB: BuildCompareSnapshot;
+  deltas: BuildCompareDeltas;
+  winners: BuildCompareWinners;
+  referenceSpeedKmh: number;
+  corporateCitRatePct: number;
+}
+
+export interface BuildPosterTelemetryCard {
+  label: string;
+  value: string;
+  sub: string;
+}
+
+export interface BuildPosterMetadata {
+  width: number;
+  height: number;
+  filename: string;
+  buildCode: string;
+  modelName: string;
+  modelCode: string;
+  drivetrain: string;
+  batteryChemistry: string;
+  paintName: string;
+  paintHex: string;
+  aeroPackageName: string;
+  wheelSummary: string;
+  caliperName: string;
+  caliperHex: string;
+  interiorName: string;
+  fsdLabel: string;
+  priceVndFormatted: string;
+  priceUsdFormatted: string;
+  studioEnvLabel: string;
+  generatedDateIso: string;
+  qrPayload: string;
+  qrMatrixSize: number;
+  telemetryCards: BuildPosterTelemetryCard[];
+}
+
+export interface BuildPosterRenderResult {
+  dataUrl: string;
+  width: number;
+  height: number;
+  filename: string;
+  metadata: BuildPosterMetadata;
 }

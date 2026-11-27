@@ -54,7 +54,7 @@ app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
     service = "velox-dealership-api",
-    version = "5.0.0",
+    version = "6.0.0",
     runtime = Environment.Version.ToString(),
     timestampUtc = DateTimeOffset.UtcNow
 }))
@@ -79,6 +79,26 @@ app.MapPost("/api/v1/configurations/quote", (
     return Results.Ok(quote);
 })
 .WithName("ComputeConfigurationQuote")
+.WithTags("Configurator");
+
+// 2b. Dual-Spec Side-by-Side Build Comparator (Spec A vs Spec B exact deltas)
+app.MapPost("/api/v1/configurations/compare", (
+    [FromBody] ConfigurationCompareRequest request,
+    VehiclePricingEngine pricingEngine) =>
+{
+    var (comparison, validationError) = pricingEngine.CompareConfigurations(request);
+    if (validationError is not null || comparison is null)
+    {
+        return Results.Problem(
+            title: "Invalid vehicle configuration comparison",
+            detail: validationError,
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?> { ["errorCode"] = "INVALID_CONFIGURATION_COMPARE" });
+    }
+
+    return Results.Ok(comparison);
+})
+.WithName("CompareVehicleConfigurations")
 .WithTags("Configurator");
 
 // 3. Idempotent, Double-Booking-Safe Test-Drive Slot Reservation with Optimistic Concurrency

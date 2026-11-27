@@ -186,4 +186,42 @@ public sealed class DomainEngineUnitTests
         Assert.NotEqual(legacyCode, meshCode);
         Assert.NotEqual(carbonCode, meshCode);
     }
+
+    [Fact]
+    public void VehiclePricingEngine_CompareConfigurations_AeroKitAndWheelStyleDeltasMatchFrontendExactly()
+    {
+        var baseGt = new ConfigurationQuoteRequest(
+            "gt9", "glacier", 20, "obsidian", "weavetek", false,
+            AeroPackageId: "gt-standard", WheelStyleId: "aero-blade");
+        var trackGt = new ConfigurationQuoteRequest(
+            "gt9", "glacier", 20, "obsidian", "weavetek", false,
+            AeroPackageId: "forged-carbon", WheelStyleId: "track-mesh");
+
+        var (cmp, err) = _pricing.CompareConfigurations(new ConfigurationCompareRequest(baseGt, trackGt, 200.0, 20.0));
+
+        Assert.Null(err);
+        Assert.NotNull(cmp);
+        Assert.Equal(193_000_000L, cmp.Deltas.PriceDeltaVnd);
+        Assert.Equal(-26, cmp.Deltas.WeightDeltaKg);
+        Assert.Equal(-16, cmp.Deltas.WltpRangeDeltaKm);
+        Assert.Equal(-0.07, cmp.Deltas.ZeroToHundredDeltaSec);
+        Assert.Equal(0.012, cmp.Deltas.EffectiveCdDelta);
+        Assert.True(cmp.Deltas.DownforceDeltaKg > 55);
+    }
+
+    [Fact]
+    public void VehiclePricingEngine_CompareConfigurations_ValidatesInvalidAeroAndWheelStyleIds()
+    {
+        var valid = new ConfigurationQuoteRequest("gt9", "cobalt", 20, "gold", "nappa", true);
+        var badAero = new ConfigurationQuoteRequest("gt9", "cobalt", 20, "gold", "nappa", true, AeroPackageId: "fake-aero");
+        var badWheel = new ConfigurationQuoteRequest("gt9", "cobalt", 20, "gold", "nappa", true, WheelStyleId: "fake-wheel");
+
+        var (res1, err1) = _pricing.CompareConfigurations(new ConfigurationCompareRequest(badAero, valid));
+        var (res2, err2) = _pricing.CompareConfigurations(new ConfigurationCompareRequest(valid, badWheel));
+
+        Assert.Null(res1);
+        Assert.NotNull(err1);
+        Assert.Null(res2);
+        Assert.NotNull(err2);
+    }
 }

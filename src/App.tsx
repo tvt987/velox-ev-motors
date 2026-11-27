@@ -38,6 +38,9 @@ const ShowroomBookingSection = lazy(() =>
 const SavedBuildsDrawer = lazy(() =>
   import('./components/SavedBuildsDrawer').then((m) => ({ default: m.SavedBuildsDrawer })),
 );
+const BuildCompareModal = lazy(() =>
+  import('./components/BuildCompareModal').then((m) => ({ default: m.BuildCompareModal })),
+);
 const SpecPrintSheet = lazy(() =>
   import('./components/SpecPrintSheet').then((m) => ({ default: m.SpecPrintSheet })),
 );
@@ -185,6 +188,20 @@ export function App() {
   );
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [specAConfig, setSpecAConfig] = useState<BuildConfig>(() => ({
+    ...DEFAULT_BUILD_CONFIG,
+  }));
+  const [specBConfig, setSpecBConfig] = useState<BuildConfig>(() => ({
+    modelId: 'gt9',
+    paintId: 'magma',
+    rimSize: 21,
+    aeroPackageId: 'forged-carbon',
+    wheelStyleId: 'track-mesh',
+    caliperId: 'red',
+    interiorId: 'nappa',
+    autonomousFsd: false,
+  }));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -685,6 +702,8 @@ export function App() {
           onUpdateConfig={handleUpdateConfig}
           onChangeDriveMode={setDriveMode}
           onSaveBuild={handleSaveBuild}
+          onOpenCompare={() => setCompareOpen(true)}
+          onNotify={notify}
           onPrintDossier={handlePrintDossier}
           onExportCsv={handleExportCsv}
           onExportMd={handleExportMd}
@@ -823,6 +842,32 @@ export function App() {
             }}
             onDeleteBuild={handleDeleteBuild}
             onDeleteBooking={handleDeleteBooking}
+          />
+        </Suspense>
+      )}
+
+      {/* Interactive Dual-Spec Side-by-Side Build Comparator (Lazy-loaded on open) */}
+      {compareOpen && (
+        <Suspense fallback={null}>
+          <BuildCompareModal
+            open={compareOpen}
+            liveConfig={config}
+            specAConfig={specAConfig}
+            specBConfig={specBConfig}
+            lang={lang}
+            currency={currency}
+            t={t}
+            onClose={() => setCompareOpen(false)}
+            onChangeSpecA={(nextCfg) => setSpecAConfig(nextCfg)}
+            onChangeSpecB={(nextCfg) => setSpecBConfig(nextCfg)}
+            onSwapSpecs={() => {
+              setSpecAConfig(specBConfig);
+              setSpecBConfig(specAConfig);
+            }}
+            onLoadInStudio={(nextConfig) => {
+              setConfig(nextConfig);
+              notify(`${t.configurator.loadBuild}: ${computeBuildSpec(nextConfig).buildCode}`);
+            }}
           />
         </Suspense>
       )}
