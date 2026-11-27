@@ -26,7 +26,7 @@ export function computeCrc16Ccitt(payload: string): string {
 
 /**
  * Generates an authentic NAPAS 247 / VietQR EMVCo QR payload string
- * directly scannable by Vietnamese banking apps (Techcombank, Vietcombank, MB, MoMo, etc.).
+ * directly scannable by Vietnamese banking apps (MBBank, Vietcombank, Techcombank, MoMo, etc.).
  */
 export function buildVietQrPayload(amountVnd: number, memo: string): string {
   const cleanMemo = memo
@@ -58,6 +58,30 @@ export function buildVietQrPayload(amountVnd: number, memo: string): string {
   ].join('');
 
   return `${basePayload}${computeCrc16Ccitt(basePayload)}`;
+}
+
+/**
+ * Generates an official live VietQR Quick Link image URL hosted by img.vietqr.io
+ * for MBBank (BIN 970422 / 0325456574 / TRUONG VAN TINH).
+ */
+export function buildLiveVietQrImageUrl(
+  amountVnd: number,
+  memo: string,
+  template: 'compact2' | 'compact' | 'qr_only' = 'compact2',
+): string {
+  const cleanMemo = memo
+    .replace(/[^A-Za-z0-9 -]/g, '')
+    .trim()
+    .slice(0, 40);
+  const params = new URLSearchParams();
+  if (amountVnd > 0) {
+    params.set('amount', String(Math.round(amountVnd)));
+  }
+  if (cleanMemo) {
+    params.set('addInfo', cleanMemo);
+  }
+  params.set('accountName', VIETQR_ACCOUNT.accountHolder);
+  return `https://img.vietqr.io/image/${VIETQR_ACCOUNT.bankBin}-${VIETQR_ACCOUNT.accountNumber}-${template}.png?${params.toString()}`;
 }
 
 /**

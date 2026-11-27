@@ -16,11 +16,13 @@ export const AUTONOMOUS_FSD_WEIGHT_KG = 18;
 export const AUTONOMOUS_FSD_CD_DELTA = 0.004;
 export const AUTONOMOUS_FSD_WLTP_DELTA_KM = -6;
 export const PRIORITY_DEPOSIT_VND = 20_000_000;
+export const SUPERCHARGER_TARIFF_VND_PER_KWH = 3_858;
+export const PETROL_REFERENCE_VND_PER_LITER = 23_500;
 
 export const VIETQR_ACCOUNT = {
-  bankBin: '970407',
-  bankName: 'Techcombank',
-  accountNumber: '19077742964012',
+  bankBin: '970422',
+  bankName: 'MBBank',
+  accountNumber: '0325456574',
   accountHolder: 'TRUONG VAN TINH',
 } as const;
 
@@ -35,6 +37,8 @@ export const EV_MODELS: Record<ModelId, EvModelSpec> = {
     taglineVi: 'Kiến trúc 800V động cơ kép SiC chế tác cho tốc độ xuyên lục địa.',
     drivetrainEn: 'Dual-Motor e-AWD Torque Vectoring',
     drivetrainVi: 'Dẫn động 4 bánh điện tử e-AWD phân bổ mô-men',
+    batteryChemistryEn: '118 kWh Solid-State 800V',
+    batteryChemistryVi: 'Pin Thể Rắn 118 kWh 800V',
     basePriceVnd: 2_490_000_000,
     comparablePetrolPriceVnd: 2_650_000_000,
     comparablePetrolLPer100Km: 11.4,
@@ -43,8 +47,8 @@ export const EV_MODELS: Record<ModelId, EvModelSpec> = {
     torqueNm: 980,
     zeroToHundredSec: 2.9,
     topSpeedKmh: 285,
-    batteryGrossKwh: 108,
-    wltpRangeKm: 685,
+    batteryGrossKwh: 118,
+    wltpRangeKm: 720,
     dragCoefficientCd: 0.205,
     frontalAreaM2: 2.24,
     curbWeightKg: 2140,
@@ -65,6 +69,8 @@ export const EV_MODELS: Record<ModelId, EvModelSpec> = {
     taglineVi: 'Hệ thống treo khí nén 2 buồng chủ động kết hợp tầm hoạt động 610 km.',
     drivetrainEn: 'Dual-Motor AWD + Adaptive Air Chassis',
     drivetrainVi: 'Động cơ kép AWD + Khung gầm khí nén thích ứng',
+    batteryChemistryEn: '98 kWh NCM-811 800V',
+    batteryChemistryVi: 'Pin NCM-811 98 kWh 800V',
     basePriceVnd: 1_890_000_000,
     comparablePetrolPriceVnd: 2_050_000_000,
     comparablePetrolLPer100Km: 10.6,
@@ -95,6 +101,8 @@ export const EV_MODELS: Record<ModelId, EvModelSpec> = {
     taglineVi: 'Cảm giác lái cầu sau sắc bén cho đô thị hiện đại và cao tốc liên tỉnh.',
     drivetrainEn: 'Rear-Drive Direct SiC Inverter',
     drivetrainVi: 'Dẫn động cầu sau biến tần SiC trực tiếp',
+    batteryChemistryEn: '78 kWh LFP-SiC 800V',
+    batteryChemistryVi: 'Pin LFP-SiC 78 kWh 800V',
     basePriceVnd: 1_180_000_000,
     comparablePetrolPriceVnd: 1_260_000_000,
     comparablePetrolLPer100Km: 8.6,

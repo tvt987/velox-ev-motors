@@ -14,6 +14,7 @@ import type {
   ComputedBuildSpec,
   Currency,
   Language,
+  LightingEnv,
   StageViewMode,
   ThemeMode,
 } from '../types/velox';
@@ -26,9 +27,13 @@ import {
   IconCheck,
   IconCube3D,
   IconDownload,
+  IconHeadlight,
   IconLidar,
+  IconLighting,
   IconOrbit,
   IconPrinter,
+  IconSpoiler,
+  IconXray,
 } from './Icons';
 
 interface ConfiguratorStudioProps {
@@ -63,6 +68,10 @@ export function ConfiguratorStudio({
   const [viewMode, setViewMode] = useState<StageViewMode>('3d');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
   const [autoRotate, setAutoRotate] = useState(true);
+  const [xrayMode, setXrayMode] = useState(false);
+  const [headlightsOn, setHeadlightsOn] = useState(true);
+  const [spoilerDeployed, setSpoilerDeployed] = useState(false);
+  const [lightingEnv, setLightingEnv] = useState<LightingEnv>('obsidian');
 
   const viewModes: Array<{
     id: StageViewMode;
@@ -76,9 +85,17 @@ export function ConfiguratorStudio({
 
   const cameraPresets: Array<{ id: CameraPreset; label: string }> = [
     { id: 'hero', label: t.hero.cameraHero },
-    { id: 'side', label: t.hero.cameraSide },
-    { id: 'top', label: t.hero.cameraTop },
+    { id: 'front', label: t.hero.cameraFront },
     { id: 'rear', label: t.hero.cameraRear },
+    { id: 'roof', label: t.hero.cameraRoof },
+    { id: 'wheel', label: t.hero.cameraWheel },
+    { id: 'cockpit', label: t.hero.cameraCockpit },
+  ];
+
+  const lightingEnvs: Array<{ id: LightingEnv; label: string }> = [
+    { id: 'obsidian', label: t.hero.lightingObsidian },
+    { id: 'tunnel', label: t.hero.lightingTunnel },
+    { id: 'alpine', label: t.hero.lightingAlpine },
   ];
 
   const telemetryMetrics = [
@@ -111,11 +128,18 @@ export function ConfiguratorStudio({
     },
     {
       label: t.hero.metricArch,
-      value: `${spec.model.voltageArchitecture}V SiC`,
-      sub: `${spec.model.batteryGrossKwh} kWh`,
+      value: `${spec.model.batteryGrossKwh} kWh`,
+      sub: `${spec.model.voltageArchitecture}V SiC`,
       accent: false,
     },
   ];
+
+  const stageBackdropClass =
+    viewMode === '3d' && lightingEnv === 'alpine'
+      ? 'bg-gradient-to-b from-[#e8edf5] via-[#dfe6f0] to-[#cfd8e6]'
+      : viewMode === '3d' && lightingEnv === 'tunnel'
+        ? 'bg-gradient-to-b from-[#040915] via-[#061124] to-[#030711]'
+        : 'stage-radial';
 
   return (
     <section
@@ -166,11 +190,13 @@ export function ConfiguratorStudio({
 
         {/* Main Studio Split Layout */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-          {/* Left: Interactive 3D / Blueprint Stage + Live Telemetry */}
+          {/* Left: Interactive 3D PBR Stage + Hardware Controls + Live Telemetry */}
           <div className="min-w-0 lg:col-span-7 xl:col-span-8 lg:sticky lg:top-20">
-            <div className="stage-radial studio-grid relative overflow-hidden rounded-xl border border-[var(--border)]">
+            <div
+              className={`${stageBackdropClass} studio-grid relative overflow-hidden rounded-xl border border-[var(--border)] transition-colors duration-300`}
+            >
               {/* Top Stage Bar */}
-              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--surface)]/75 px-3.5 py-2.5 backdrop-blur-md sm:px-4">
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--surface)]/80 px-3.5 py-2.5 backdrop-blur-md sm:px-4">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span
                     className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/40 shadow-sm"
@@ -178,12 +204,17 @@ export function ConfiguratorStudio({
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="font-display text-sm font-bold text-[var(--ink)] sm:text-base">
                         {spec.model.name}
                       </span>
                       <span className="rounded bg-[var(--cobalt-soft)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--cobalt-bright)]">
                         {spec.model.code}
+                      </span>
+                      <span className="hidden rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--ink-secondary)] md:inline-block">
+                        {lang === 'vi'
+                          ? spec.model.batteryChemistryVi
+                          : spec.model.batteryChemistryEn}
                       </span>
                       {spec.autonomousFsd && (
                         <span className="hidden rounded bg-[var(--lime-soft)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--lime)] sm:inline-block">
@@ -227,7 +258,7 @@ export function ConfiguratorStudio({
               </div>
 
               {/* 3D Canvas / Technical Blueprint Viewport */}
-              <div className="relative h-[280px] w-full sm:h-[360px] lg:h-[390px] xl:h-[430px]">
+              <div className="relative h-[280px] w-full sm:h-[355px] lg:h-[385px] xl:h-[420px]">
                 {viewMode === '3d' ? (
                   <EvStage3D
                     spec={spec}
@@ -235,6 +266,10 @@ export function ConfiguratorStudio({
                     lang={lang}
                     cameraPreset={cameraPreset}
                     autoRotate={autoRotate}
+                    xrayMode={xrayMode}
+                    headlightsOn={headlightsOn}
+                    spoilerDeployed={spoilerDeployed}
+                    lightingEnv={lightingEnv}
                   />
                 ) : (
                   <EvStudioBlueprint
@@ -245,45 +280,66 @@ export function ConfiguratorStudio({
                   />
                 )}
 
-                {/* Subtle Studio Coordinate Watermark */}
-                <div className="pointer-events-none absolute top-3 left-3.5 hidden font-mono-tech text-[10px] tracking-[0.14em] text-[var(--muted)] uppercase sm:block">
+                {/* Top-left Coordinate Watermark */}
+                <div
+                  className={`pointer-events-none absolute top-3 left-3.5 hidden font-mono-tech text-[10px] tracking-[0.14em] uppercase sm:block ${
+                    viewMode === '3d' && lightingEnv === 'alpine'
+                      ? 'text-slate-600'
+                      : 'text-[var(--muted)]'
+                  }`}
+                >
                   {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} • {spec.rim.size}&quot;
                 </div>
+
+                {/* Live X-Ray 800V Chassis Telemetry HUD Badge */}
+                {viewMode === '3d' && xrayMode && (
+                  <div
+                    data-testid="xray-active-hud"
+                    className="pointer-events-none absolute top-3 right-3.5 max-w-[85%] rounded-md border border-cyan-400/70 bg-[#04111d]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-cyan-300 shadow-lg backdrop-blur-sm"
+                  >
+                    {t.hero.xrayHudLabel}
+                  </div>
+                )}
               </div>
 
-              {/* Bottom Stage Control Strip */}
-              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)]/70 bg-[var(--surface)]/80 px-3.5 py-2 backdrop-blur-md sm:px-4">
+              {/* Bottom Stage Control Cockpit (Camera Presets + X-Ray + Hardware + 3 Lighting Envs) */}
+              <div className="relative z-10 border-t border-[var(--border)]/70 bg-[var(--surface)]/85 px-3 py-2.5 backdrop-blur-md sm:px-4">
                 {viewMode === '3d' ? (
-                  <>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {cameraPresets.map((preset) => {
-                        const active = cameraPreset === preset.id;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => {
-                              setCameraPreset(preset.id);
-                              setAutoRotate(false);
-                            }}
-                            className={`rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
-                              active
-                                ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)] text-[var(--ink)]'
-                                : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div className="space-y-2">
+                    {/* Row 1: 6 Smooth Camera Presets + Turntable */}
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div
+                        className="flex flex-wrap items-center gap-1"
+                        role="group"
+                        aria-label="Camera angle presets"
+                      >
+                        {cameraPresets.map((preset) => {
+                          const active = cameraPreset === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              data-testid={`camera-preset-${preset.id}`}
+                              aria-pressed={active}
+                              onClick={() => {
+                                setCameraPreset(preset.id);
+                                setAutoRotate(false);
+                              }}
+                              className={`rounded-md border px-2 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)] text-[var(--ink)]'
+                                  : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                    <div className="flex items-center gap-3">
-                      <span className="hidden font-mono-tech text-[10px] text-[var(--muted)] xl:inline">
-                        {t.hero.orbitHint}
-                      </span>
                       <button
                         type="button"
+                        data-testid="toggle-autorotate"
                         aria-pressed={autoRotate}
                         onClick={() => setAutoRotate((prev) => !prev)}
                         className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
@@ -296,7 +352,87 @@ export function ConfiguratorStudio({
                         {t.hero.autoRotate}
                       </button>
                     </div>
-                  </>
+
+                    {/* Row 2: X-Ray 800V + Headlights + Active Spoiler + 3 Studio Lighting Environments */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)]/60 pt-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="toggle-xray-mode"
+                          aria-pressed={xrayMode}
+                          onClick={() => setXrayMode((prev) => !prev)}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-semibold transition-all cursor-pointer ${
+                            xrayMode
+                              ? 'border-cyan-400 bg-cyan-500/20 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.28)]'
+                              : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:border-cyan-400/50 hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <IconXray className="h-3.5 w-3.5" />
+                          {t.hero.xrayMode}
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="toggle-headlights"
+                          aria-pressed={headlightsOn}
+                          onClick={() => setHeadlightsOn((prev) => !prev)}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
+                            headlightsOn
+                              ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)] text-[var(--ink)]'
+                              : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <IconHeadlight className="h-3.5 w-3.5" />
+                          {t.hero.headlights}
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="toggle-spoiler"
+                          aria-pressed={spoilerDeployed}
+                          onClick={() => setSpoilerDeployed((prev) => !prev)}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
+                            spoilerDeployed
+                              ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
+                              : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <IconSpoiler className="h-3.5 w-3.5" />
+                          {t.hero.activeSpoiler}
+                        </button>
+                      </div>
+
+                      {/* 3 Studio Lighting Environments */}
+                      <div
+                        className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5"
+                        role="group"
+                        aria-label={t.hero.lightingLabel}
+                      >
+                        <span className="hidden items-center px-1.5 text-[var(--muted)] sm:inline-flex">
+                          <IconLighting className="h-3.5 w-3.5" />
+                        </span>
+                        {lightingEnvs.map((envItem) => {
+                          const active = lightingEnv === envItem.id;
+                          return (
+                            <button
+                              key={envItem.id}
+                              type="button"
+                              data-testid={`lighting-${envItem.id}`}
+                              aria-pressed={active}
+                              onClick={() => setLightingEnv(envItem.id)}
+                              className={`rounded px-2 py-0.5 font-mono-tech text-[10px] font-semibold transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[var(--cobalt)] text-white'
+                                  : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                              }`}
+                            >
+                              {envItem.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
                 ) : (
                   <div className="flex w-full flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--muted)]">
                     <span>
@@ -377,7 +513,7 @@ export function ConfiguratorStudio({
                                 {m.name}
                               </span>
                               <span className="font-mono-tech text-[10px] text-[var(--muted)]">
-                                {m.wltpRangeKm} km • {m.zeroToHundredSec}s
+                                {m.batteryGrossKwh} kWh • {m.wltpRangeKm} km
                               </span>
                             </div>
                             <p className="truncate text-xs text-[var(--ink-secondary)]">

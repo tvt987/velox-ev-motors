@@ -1,24 +1,33 @@
 import type { TranslationDict } from '../data/i18n';
 import { formatCurrency } from '../engines/evPhysics';
+import { TRADE_IN_VEHICLES, TRADE_IN_YEARS } from '../engines/tradeInEngine';
 import type {
   AutoLoanInput,
   AutoLoanResult,
   ComputedBuildSpec,
   Currency,
+  Language,
   TcoInput,
   TcoResult,
+  TradeInCondition,
+  TradeInInput,
+  TradeInValuationResult,
 } from '../types/velox';
-import { IconBolt, IconCheck } from './Icons';
+import { IconBolt, IconCheck, IconTradeIn } from './Icons';
 
 interface FinanceTcoSectionProps {
   spec: ComputedBuildSpec;
   tcoInput: TcoInput;
   tco: TcoResult;
+  tradeInInput: TradeInInput;
+  tradeIn: TradeInValuationResult;
   loanInput: AutoLoanInput;
   loan: AutoLoanResult;
+  lang: Language;
   currency: Currency;
   t: TranslationDict;
   onUpdateTcoInput: (patch: Partial<TcoInput>) => void;
+  onUpdateTradeInInput: (patch: Partial<TradeInInput>) => void;
   onUpdateLoanInput: (patch: Partial<AutoLoanInput>) => void;
 }
 
@@ -28,11 +37,15 @@ export function FinanceTcoSection({
   spec,
   tcoInput,
   tco,
+  tradeInInput,
+  tradeIn,
   loanInput,
   loan,
+  lang,
   currency,
   t,
   onUpdateTcoInput,
+  onUpdateTradeInInput,
   onUpdateLoanInput,
 }: FinanceTcoSectionProps) {
   const maxSeriesVal = Math.max(
@@ -55,10 +68,16 @@ export function FinanceTcoSection({
       : 100;
   const interestSharePct = Math.max(0, 100 - principalSharePct - downSharePct);
 
+  const conditions: Array<{ id: TradeInCondition; label: string }> = [
+    { id: 'excellent', label: t.tradeIn.condExcellent },
+    { id: 'good', label: t.tradeIn.condGood },
+    { id: 'fair', label: t.tradeIn.condFair },
+  ];
+
   return (
     <section
       id="finance"
-      className="border-b border-[var(--border)] bg-[var(--bg)] py-14 sm:py-16 lg:py-20"
+      className="scroll-mt-16 border-b border-[var(--border)] bg-[var(--bg-subtle)] py-14 sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
         {/* Section Heading */}
@@ -73,6 +92,252 @@ export function FinanceTcoSection({
           <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-[15px]">
             {t.finance.subtitle}
           </p>
+        </div>
+
+        {/* Interactive Trade-In Valuation Engine Panel */}
+        <div className="mb-6 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 sm:p-6">
+          <div className="mb-5 flex flex-col gap-3 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <div className="mb-1 inline-flex items-center gap-2 font-mono-tech text-[11px] font-semibold tracking-[0.16em] text-cyan-400 uppercase">
+                <IconTradeIn className="h-3.5 w-3.5" />
+                {t.tradeIn.eyebrow}
+              </div>
+              <h3 className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl">
+                {t.tradeIn.title}
+              </h3>
+              <p className="mt-1 max-w-2xl text-xs text-[var(--ink-secondary)]">
+                {t.tradeIn.subtitle}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={tradeInInput.enabled}
+              data-testid="toggle-trade-in"
+              onClick={() => onUpdateTradeInInput({ enabled: !tradeInInput.enabled })}
+              className={`inline-flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                tradeInInput.enabled
+                  ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--ink)]'
+                  : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]'
+              }`}
+            >
+              <span>{t.tradeIn.applyToggle}</span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono-tech text-[10px] font-bold uppercase ${
+                  tradeInInput.enabled
+                    ? 'bg-[var(--lime)] text-[#090b0f]'
+                    : 'bg-[var(--bg)] text-[var(--muted)]'
+                }`}
+              >
+                {tradeInInput.enabled ? t.tradeIn.appliedBadge : t.tradeIn.disabledBadge}
+              </span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Left: Trade-In Inputs */}
+            <div className="space-y-4 lg:col-span-7">
+              {/* 01 / 6 Real Vehicles */}
+              <div>
+                <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                  {t.tradeIn.selectVehicle}
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {TRADE_IN_VEHICLES.map((v) => {
+                    const active = tradeInInput.vehicleId === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        data-testid={`tradein-vehicle-${v.id}`}
+                        aria-pressed={active}
+                        onClick={() => onUpdateTradeInInput({ vehicleId: v.id })}
+                        className={`rounded-lg border px-3 py-2.5 text-left transition-all cursor-pointer ${
+                          active
+                            ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)]'
+                            : 'border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        <div className="truncate text-xs font-bold text-[var(--ink)]">{v.name}</div>
+                        <div className="mt-0.5 truncate text-[10px] text-[var(--muted)]">
+                          {lang === 'vi' ? v.segmentVi : v.segmentEn}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 02 / Model Year (2019-2025) */}
+              <div>
+                <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                  {t.tradeIn.modelYear}
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+                  {TRADE_IN_YEARS.map((yr) => {
+                    const active = tradeInInput.modelYear === yr;
+                    return (
+                      <button
+                        key={yr}
+                        type="button"
+                        data-testid={`tradein-year-${yr}`}
+                        aria-pressed={active}
+                        onClick={() => onUpdateTradeInInput({ modelYear: yr })}
+                        className={`rounded-lg border py-1.5 font-mono-tech text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt)] text-white'
+                            : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {yr}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 03 / Odometer + 04 / Condition */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="tradein-odometer"
+                      className="font-mono-tech text-[11px] font-semibold tracking-[0.1em] text-[var(--muted)] uppercase"
+                    >
+                      {t.tradeIn.odometer}
+                    </label>
+                    <span className="font-mono-tech font-bold text-[var(--ink)]">
+                      {tradeInInput.odometerKm.toLocaleString('en-US')} km
+                    </span>
+                  </div>
+                  <input
+                    id="tradein-odometer"
+                    data-testid="tradein-odometer"
+                    type="range"
+                    min={5000}
+                    max={180000}
+                    step={5000}
+                    value={tradeInInput.odometerKm}
+                    onChange={(e) =>
+                      onUpdateTradeInInput({ odometerKm: Number(e.target.value) })
+                    }
+                    className="velox-slider velox-slider-cobalt"
+                  />
+                  <div className="mt-1 font-mono-tech text-[10px] text-[var(--muted)]">
+                    Ref: {tradeIn.expectedOdometerKm.toLocaleString('en-US')} km ({tradeIn.ageYears}y)
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.1em] text-[var(--muted)] uppercase">
+                    {t.tradeIn.condition}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {conditions.map((c) => {
+                      const active = tradeInInput.condition === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          data-testid={`tradein-cond-${c.id}`}
+                          aria-pressed={active}
+                          onClick={() => onUpdateTradeInInput({ condition: c.id })}
+                          className={`rounded-lg border px-2 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
+                              : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          {c.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Transparent Instant Trade-In Valuation Breakdown */}
+            <div className="flex flex-col justify-between rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-4 sm:p-5 lg:col-span-5">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                      {t.tradeIn.estimatedValue}
+                    </div>
+                    <div
+                      data-testid="tradein-estimated-value"
+                      className="mt-1 font-mono-tech text-2xl font-bold text-cyan-400 sm:text-3xl"
+                    >
+                      {formatCurrency(tradeIn.estimatedTradeInValueVnd, currency)}
+                    </div>
+                  </div>
+                  <span className="rounded bg-[var(--surface)] px-2 py-1 font-mono-tech text-[10px] font-bold text-[var(--ink-secondary)]">
+                    {tradeIn.retentionPct}% MSRP
+                  </span>
+                </div>
+
+                <dl className="mt-4 space-y-2 border-t border-[var(--border)] pt-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[var(--muted)]">{t.tradeIn.baseMarket}</dt>
+                    <dd className="font-mono-tech font-semibold text-[var(--ink)]">
+                      {formatCurrency(tradeIn.baseMarketValueVnd, currency)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[var(--muted)]">{t.tradeIn.mileageAdj}</dt>
+                    <dd
+                      className={`font-mono-tech font-semibold ${
+                        tradeIn.mileageAdjustmentVnd >= 0
+                          ? 'text-[var(--lime)]'
+                          : 'text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      {tradeIn.mileageAdjustmentVnd >= 0 ? '+' : ''}
+                      {formatCurrency(tradeIn.mileageAdjustmentVnd, currency)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[var(--muted)]">{t.tradeIn.conditionAdj}</dt>
+                    <dd
+                      className={`font-mono-tech font-semibold ${
+                        tradeIn.conditionAdjustmentVnd >= 0
+                          ? 'text-[var(--lime)]'
+                          : 'text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      {tradeIn.conditionAdjustmentVnd >= 0 ? '+' : ''}
+                      {formatCurrency(tradeIn.conditionAdjustmentVnd, currency)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[var(--muted)]">{t.tradeIn.loyaltyBonus}</dt>
+                    <dd className="font-mono-tech font-semibold text-[var(--lime)]">
+                      +{formatCurrency(tradeIn.veloxUpgradeBonusVnd, currency)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="mt-4 rounded-lg border border-[var(--lime)]/40 bg-[var(--surface)] p-3">
+                <div className="flex items-center justify-between text-[11px] text-[var(--muted)]">
+                  <span>{t.tradeIn.netPayableLabel}</span>
+                  {tradeIn.enabled && (
+                    <span className="font-mono-tech font-semibold text-[var(--lime)]">
+                      {tradeIn.equityCoversPct}% {t.tradeIn.equityCovered}
+                    </span>
+                  )}
+                </div>
+                <div
+                  data-testid="tradein-net-payable"
+                  className="mt-1 font-mono-tech text-xl font-bold text-[var(--ink)]"
+                >
+                  {formatCurrency(tradeIn.netVeloxPayableVnd, currency)}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -291,7 +556,7 @@ export function FinanceTcoSection({
             </div>
           </div>
 
-          {/* Right Card: Bank Auto-Loan PMT Calculator */}
+          {/* Right Card: Bank Auto-Loan PMT Calculator (Synced live with Trade-In deduction!) */}
           <div className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 lg:col-span-5">
             <div>
               <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3.5">
@@ -321,6 +586,35 @@ export function FinanceTcoSection({
                   </span>
                   <span className="font-mono-tech font-bold text-[var(--lime)]">
                     {formatCurrency(effectiveMonthlyAfterFuel, currency)}/mo
+                  </span>
+                </div>
+              </div>
+
+              {/* Gross -> Trade-In Credit -> Net Payable Summary */}
+              <div className="mb-5 space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--muted)]">{t.tradeIn.grossPrice}</span>
+                  <span className="font-mono-tech font-semibold text-[var(--ink)]">
+                    {formatCurrency(loan.grossVehiclePriceVnd, currency)}
+                  </span>
+                </div>
+                {loan.tradeInCreditVnd > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-cyan-400">
+                      {t.tradeIn.lessTradeIn} ({tradeIn.vehicle.name})
+                    </span>
+                    <span className="font-mono-tech font-bold text-cyan-400">
+                      -{formatCurrency(loan.tradeInCreditVnd, currency)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between border-t border-[var(--border)] pt-1.5">
+                  <span className="font-semibold text-[var(--ink)]">{t.finance.netVehiclePrice}</span>
+                  <span
+                    data-testid="loan-net-price"
+                    className="font-mono-tech font-bold text-[var(--lime)]"
+                  >
+                    {formatCurrency(loan.netVehiclePriceVnd, currency)}
                   </span>
                 </div>
               </div>

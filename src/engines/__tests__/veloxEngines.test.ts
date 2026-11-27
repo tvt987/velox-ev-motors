@@ -28,7 +28,25 @@ import {
   generateBuildCode,
   simulateRealWorldRange,
 } from '../evPhysics';
-import { buildVietQrPayload, computeCrc16Ccitt, generateQrMatrix } from '../vietQr';
+import {
+  computeClimbEnergyKwh,
+  computeSuperchargeMinutes,
+  planVietnamEvRoute,
+  VIETNAM_SUPERCHARGER_ROUTES,
+} from '../routePlannerEngine';
+import {
+  DEFAULT_TRADE_IN_INPUT,
+  evaluateTradeIn,
+  TRADE_IN_VEHICLES,
+  TRADE_IN_YEARS,
+  VELOX_TRADE_IN_LOYALTY_BONUS_VND,
+} from '../tradeInEngine';
+import {
+  buildLiveVietQrImageUrl,
+  buildVietQrPayload,
+  computeCrc16Ccitt,
+  generateQrMatrix,
+} from '../vietQr';
 
 describe('Velox Configurator Spec Engine', () => {
   it('computes base model price accurately when all default included options are chosen', () => {
@@ -63,6 +81,14 @@ describe('Velox Configurator Spec Engine', () => {
     expect(spec.wltpRangeKm).toBeLessThan(EV_MODELS.gt9.wltpRangeKm);
     expect(spec.zeroToHundredSec).toBeLessThan(EV_MODELS.gt9.zeroToHundredSec);
     expect(spec.effectiveCd).toBeGreaterThan(EV_MODELS.gt9.dragCoefficientCd);
+  });
+
+  it('equips flagship Velox GT-9 with 118 kWh Solid-State 800V architecture', () => {
+    const spec = computeBuildSpec(DEFAULT_BUILD_CONFIG);
+    expect(spec.model.batteryGrossKwh).toBe(118);
+    expect(spec.model.voltageArchitecture).toBe(800);
+    expect(spec.model.peakChargeKw).toBe(350);
+    expect(spec.model.batteryChemistryEn).toContain('118 kWh Solid-State');
   });
 
   it('produces deterministic build codes unique to each specification', () => {
@@ -151,6 +177,23 @@ describe('Real-World EV Aerodynamic & Thermal Range Physics Engine', () => {
     expect(cold.usableBatteryKwh).toBeLessThan(optimal.usableBatteryKwh);
   });
 
+  it('reduces real-world range when encountering a 25 km/h headwind', () => {
+    const calm = simulateRealWorldRange(DEFAULT_BUILD_CONFIG, {
+      speedKmh: 100,
+      ambientTempC: 26,
+      hvacMode: 'standard',
+      headwindKmh: 0,
+    });
+    const windy = simulateRealWorldRange(DEFAULT_BUILD_CONFIG, {
+      speedKmh: 100,
+      ambientTempC: 26,
+      hvacMode: 'standard',
+      headwindKmh: 25,
+    });
+    expect(windy.aeroPowerKw).toBeGreaterThan(calm.aeroPowerKw * 1.4);
+    expect(windy.realWorldRangeKm).toBeLessThan(calm.realWorldRangeKm);
+  });
+
   it('ensures aerodynamic + rolling + HVAC energy shares sum cleanly to 100%', () => {
     const sim = simulateRealWorldRange(DEFAULT_BUILD_CONFIG, {
       speedKmh: 110,
@@ -179,6 +222,397 @@ describe('Real-World EV Aerodynamic & Thermal Range Physics Engine', () => {
     for (let i = 1; i < curve.length; i += 1) {
       expect(curve[i].rangeKm).toBeLessThan(curve[i - 1].rangeKm);
     }
+  });
+});
+
+describe('Vietnam Inter-City EV Supercharger Route & Elevation Planner', () => {
+  it('defines all 6 exact real Vietnam inter-city routes with supercharger hubs & elevation data', () => {
+    expect(VIETNAM_SUPERCHARGER_ROUTES).toHaveLength(6);
+    const ids = VIETNAM_SUPERCHARGER_ROUTES.map((r) => r.id);
+    expect(ids).toEqual([
+      'hcm-phanthiet',
+      'hcm-dalat',
+      'hcm-nhatrang',
+      'hn-halong',
+      'hn-sapa',
+      'dn-quynhon',
+    ]);
+    VIETNAM_SUPERCHARGER_ROUTES.forEach((route) => {
+      expect(route.distanceKm).toBeGreaterThan(100);
+      expect(route.superchargers.length).toBeGreaterThanOrEqual(1);
+      expect(route.elevationProfile.length).toBeGreaterThanOrEqual(6);
+      expect(route.waypoints.length).toBeGreaterThanOrEqual(3);
+    });
+  });
+
+  it('computes exact gravitational potential climb energy E = m*g*h / (3.6e6 * eta)', () => {
+    // 2,300 kg climbing 1,520 m @ 91% drivetrain efficiency
+    const expected = (2300 * 9.80665 * 1520) / (3_600_000 * 0.91);
+    expect(computeClimbEnergyKwh(2300, 1520, 0.91)).toBeCloseTo(expected, 2);
+    expect(computeClimbEnergyKwh(2300, 0)).toBe(0);
+  });
+
+  it('shows higher Wh/km on mountain climbs (HCMC->Da Lat, Hanoi->Sa Pa) than flat coastal expressways', () => {
+    const flatHaLong = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'hn-halong',
+      speedKmh: 100,
+      hvacMode: 'standard',
+      passengers: 2,
+      departureSocPct: 90,
+    });
+    const climbDaLat = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'hcm-dalat',
+      speedKmh: 100,
+      hvacMode: 'standard',
+      passengers: 2,
+      departureSocPct: 90,
+    });
+    const climbSaPa = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'hn-sapa',
+      speedKmh: 100,
+      hvacMode: 'standard',
+      passengers: 2,
+      departureSocPct: 90,
+    });
+
+    expect(climbDaLat.climbEnergyKwh).toBeGreaterThan(10);
+    expect(climbSaPa.climbEnergyKwh).toBeGreaterThan(climbDaLat.climbEnergyKwh);
+    expect(climbDaLat.avgWhPerKm).toBeGreaterThan(flatHaLong.avgWhPerKm);
+    expect(climbSaPa.avgWhPerKm).toBeGreaterThan(flatHaLong.avgWhPerKm);
+  });
+
+  it('increases total mass, climb energy, and trip kWh when adding passengers and luggage', () => {
+    const solo = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'hcm-dalat',
+      speedKmh: 100,
+      hvacMode: 'standard',
+      passengers: 1,
+      departureSocPct: 90,
+    });
+    const fullCar = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'hcm-dalat',
+      speedKmh: 100,
+      hvacMode: 'standard',
+      passengers: 5,
+      departureSocPct: 90,
+    });
+
+    expect(fullCar.totalMassKg).toBeGreaterThan(solo.totalMassKg + 300);
+    expect(fullCar.climbEnergyKwh).toBeGreaterThan(solo.climbEnergyKwh);
+    expect(fullCar.totalTripEnergyKwh).toBeGreaterThan(solo.totalTripEnergyKwh);
+  });
+
+  it('completes Hanoi -> Ha Long and HCMC -> Phan Thiet non-stop with high arrival SOC', () => {
+    const haLong = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'hn-halong',
+      speedKmh: 100,
+      hvacMode: 'standard',
+      passengers: 2,
+      departureSocPct: 90,
+    });
+    const phanThiet = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'hcm-phanthiet',
+      speedKmh: 105,
+      hvacMode: 'standard',
+      passengers: 2,
+      departureSocPct: 90,
+    });
+
+    expect(haLong.reachableNonStop).toBe(true);
+    expect(haLong.stopsRequired).toBe(0);
+    expect(haLong.finalArrivalSocPct).toBeGreaterThan(50);
+
+    expect(phanThiet.reachableNonStop).toBe(true);
+    expect(phanThiet.stopsRequired).toBe(0);
+    expect(phanThiet.finalArrivalSocPct).toBeGreaterThan(40);
+  });
+
+  it('automatically schedules 350 kW Supercharger stop(s) on demanding long/steep trips', () => {
+    const urbanNhaTrang = planVietnamEvRoute(
+      { ...DEFAULT_BUILD_CONFIG, modelId: 'urbans', rimSize: 21 },
+      {
+        routeId: 'hcm-nhatrang',
+        speedKmh: 120,
+        hvacMode: 'max',
+        passengers: 4,
+        departureSocPct: 80,
+      },
+    );
+
+    expect(urbanNhaTrang.singleChargeArrivalSocPct).toBeLessThan(15);
+    expect(urbanNhaTrang.reachableNonStop).toBe(false);
+    expect(urbanNhaTrang.stopsRequired).toBeGreaterThanOrEqual(1);
+    expect(urbanNhaTrang.stops[0].chargeMinutes).toBeGreaterThan(0);
+    expect(urbanNhaTrang.stops[0].departSocPct).toBeGreaterThan(urbanNhaTrang.stops[0].arrivalSocPct);
+    expect(urbanNhaTrang.finalArrivalSocPct).toBeGreaterThanOrEqual(15);
+  });
+
+  it('schedules highland Supercharger stop on Hanoi -> Sa Pa when starting at 65% SOC', () => {
+    const sapaLowStart = planVietnamEvRoute(
+      { ...DEFAULT_BUILD_CONFIG, modelId: 'crossx', rimSize: 20 },
+      {
+        routeId: 'hn-sapa',
+        speedKmh: 110,
+        hvacMode: 'standard',
+        passengers: 4,
+        departureSocPct: 65,
+      },
+    );
+    expect(sapaLowStart.stopsRequired).toBeGreaterThanOrEqual(1);
+    expect(sapaLowStart.totalChargeMinutes).toBeGreaterThan(0);
+    expect(sapaLowStart.totalTripMinutes).toBe(
+      sapaLowStart.estimatedDriveMinutes + sapaLowStart.totalChargeMinutes,
+    );
+  });
+
+  it('models 10->80% 800V fast charging accurately and applies nonlinear taper above 80% SOC', () => {
+    const full10to80 = computeSuperchargeMinutes(10, 80, 350, 350, 17);
+    const partial30to65 = computeSuperchargeMinutes(30, 65, 350, 350, 17);
+    const fast10PctSlice = computeSuperchargeMinutes(60, 70, 350, 350, 17);
+    const taper10PctSlice = computeSuperchargeMinutes(80, 90, 350, 350, 17);
+
+    expect(full10to80).toBe(17);
+    expect(partial30to65).toBeLessThan(full10to80);
+    expect(taper10PctSlice).toBeGreaterThanOrEqual(fast10PctSlice);
+    expect(computeSuperchargeMinutes(80, 80, 350, 350, 17)).toBe(0);
+  });
+
+  it('computes positive VND petrol savings and CO2 avoided across all 6 Vietnam routes', () => {
+    VIETNAM_SUPERCHARGER_ROUTES.forEach((route) => {
+      const plan = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+        routeId: route.id,
+        speedKmh: 100,
+        hvacMode: 'standard',
+        passengers: 2,
+        departureSocPct: 90,
+      });
+      expect(plan.evChargingCostVnd).toBeGreaterThan(0);
+      expect(plan.petrolCostVnd).toBeGreaterThan(plan.evChargingCostVnd);
+      expect(plan.petrolSavingsVnd).toBe(plan.petrolCostVnd - plan.evChargingCostVnd);
+      expect(plan.co2SavedKg).toBeGreaterThan(10);
+    });
+  });
+
+  it('scales trip consumption sharply between 75 km/h Eco and 130 km/h Max AC', () => {
+    const eco = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'dn-quynhon',
+      speedKmh: 75,
+      hvacMode: 'eco',
+      passengers: 2,
+      departureSocPct: 90,
+    });
+    const sprint = planVietnamEvRoute(DEFAULT_BUILD_CONFIG, {
+      routeId: 'dn-quynhon',
+      speedKmh: 130,
+      hvacMode: 'max',
+      passengers: 2,
+      departureSocPct: 90,
+    });
+    expect(sprint.totalTripEnergyKwh).toBeGreaterThan(eco.totalTripEnergyKwh * 1.4);
+    expect(sprint.singleChargeArrivalSocPct).toBeLessThan(eco.singleChargeArrivalSocPct);
+  });
+
+  it('bounds station charging peak power to min(stationPowerKw, vehiclePeakKw)', () => {
+    const urbanPlan = planVietnamEvRoute(
+      { ...DEFAULT_BUILD_CONFIG, modelId: 'urbans' },
+      {
+        routeId: 'hcm-nhatrang',
+        speedKmh: 120,
+        hvacMode: 'max',
+        passengers: 4,
+        departureSocPct: 70,
+      },
+    );
+    expect(urbanPlan.stopsRequired).toBeGreaterThanOrEqual(1);
+    expect(urbanPlan.stops[0].peakUsedKw).toBe(EV_MODELS.urbans.peakChargeKw);
+  });
+});
+
+describe('Interactive Trade-In Valuation Engine', () => {
+  it('provides all 6 exact trade-in vehicles and model years 2019-2025', () => {
+    expect(TRADE_IN_VEHICLES).toHaveLength(6);
+    expect(TRADE_IN_VEHICLES.map((v) => v.name)).toEqual([
+      'Mercedes C300 AMG',
+      'BMW 320i M-Sport',
+      'VinFast VF8 Plus',
+      'Toyota Camry 2.5Q',
+      'Mazda CX-5 Signature',
+      'Honda CR-V Hybrid',
+    ]);
+    expect(TRADE_IN_YEARS[0]).toBe(2025);
+    expect(TRADE_IN_YEARS[TRADE_IN_YEARS.length - 1]).toBe(2019);
+  });
+
+  it('depreciates valuation monotonically from 2025 down to 2019', () => {
+    let prevVal = Infinity;
+    TRADE_IN_YEARS.forEach((yr) => {
+      const res = evaluateTradeIn(
+        {
+          enabled: true,
+          vehicleId: 'merc-c300',
+          modelYear: yr,
+          odometerKm: 30_000,
+          condition: 'good',
+        },
+        2_700_000_000,
+      );
+      expect(res.estimatedTradeInValueVnd).toBeLessThan(prevVal);
+      prevVal = res.estimatedTradeInValueVnd;
+    });
+  });
+
+  it('penalizes high odometer mileage compared to low mileage for identical year & vehicle', () => {
+    const lowKm = evaluateTradeIn(
+      {
+        enabled: true,
+        vehicleId: 'bmw-320i',
+        modelYear: 2022,
+        odometerKm: 15_000,
+        condition: 'good',
+      },
+      2_700_000_000,
+    );
+    const highKm = evaluateTradeIn(
+      {
+        enabled: true,
+        vehicleId: 'bmw-320i',
+        modelYear: 2022,
+        odometerKm: 135_000,
+        condition: 'good',
+      },
+      2_700_000_000,
+    );
+    expect(lowKm.mileageAdjustmentVnd).toBeGreaterThan(0);
+    expect(highKm.mileageAdjustmentVnd).toBeLessThan(0);
+    expect(lowKm.estimatedTradeInValueVnd).toBeGreaterThan(highKm.estimatedTradeInValueVnd);
+  });
+
+  it('orders valuation strictly by condition tier: Excellent > Good > Fair', () => {
+    const base = {
+      enabled: true,
+      vehicleId: 'vf8-plus' as const,
+      modelYear: 2023,
+      odometerKm: 28_000,
+    };
+    const excellent = evaluateTradeIn({ ...base, condition: 'excellent' }, 2_500_000_000);
+    const good = evaluateTradeIn({ ...base, condition: 'good' }, 2_500_000_000);
+    const fair = evaluateTradeIn({ ...base, condition: 'fair' }, 2_500_000_000);
+
+    expect(excellent.estimatedTradeInValueVnd).toBeGreaterThan(good.estimatedTradeInValueVnd);
+    expect(good.estimatedTradeInValueVnd).toBeGreaterThan(fair.estimatedTradeInValueVnd);
+  });
+
+  it('reflects higher Vietnam resale retention percentage for Toyota Camry 2.5Q vs BMW 320i', () => {
+    const camry = evaluateTradeIn(
+      {
+        enabled: true,
+        vehicleId: 'camry-25q',
+        modelYear: 2021,
+        odometerKm: 55_000,
+        condition: 'good',
+      },
+      2_500_000_000,
+    );
+    const bmw = evaluateTradeIn(
+      {
+        enabled: true,
+        vehicleId: 'bmw-320i',
+        modelYear: 2021,
+        odometerKm: 55_000,
+        condition: 'good',
+      },
+      2_500_000_000,
+    );
+    expect(camry.retentionPct).toBeGreaterThan(bmw.retentionPct);
+  });
+
+  it('includes transparent Velox Upgrade Loyalty Bonus and obeys floor/ceiling guardrails', () => {
+    const res = evaluateTradeIn(DEFAULT_TRADE_IN_INPUT, 2_700_000_000);
+    expect(res.veloxUpgradeBonusVnd).toBe(VELOX_TRADE_IN_LOYALTY_BONUS_VND);
+
+    const extremeLow = evaluateTradeIn(
+      {
+        enabled: true,
+        vehicleId: 'cx5-sig',
+        modelYear: 2019,
+        odometerKm: 240_000,
+        condition: 'fair',
+      },
+      2_500_000_000,
+    );
+    expect(extremeLow.estimatedTradeInValueVnd).toBeGreaterThanOrEqual(240_000_000);
+
+    const extremeHigh = evaluateTradeIn(
+      {
+        enabled: true,
+        vehicleId: 'crv-hybrid',
+        modelYear: 2025,
+        odometerKm: 2_000,
+        condition: 'excellent',
+      },
+      2_500_000_000,
+    );
+    expect(extremeHigh.estimatedTradeInValueVnd).toBeLessThanOrEqual(
+      extremeHigh.vehicle.referenceMsrpVnd * 0.92,
+    );
+  });
+
+  it('auto-deducts trade-in credit from Velox net payable when enabled, and preserves full price when disabled', () => {
+    const veloxPrice = 2_700_000_000;
+    const enabledRes = evaluateTradeIn({ ...DEFAULT_TRADE_IN_INPUT, enabled: true }, veloxPrice);
+    const disabledRes = evaluateTradeIn({ ...DEFAULT_TRADE_IN_INPUT, enabled: false }, veloxPrice);
+
+    expect(enabledRes.appliedTradeInCreditVnd).toBe(enabledRes.estimatedTradeInValueVnd);
+    expect(enabledRes.netVeloxPayableVnd).toBe(veloxPrice - enabledRes.appliedTradeInCreditVnd);
+    expect(enabledRes.equityCoversPct).toBeGreaterThan(40);
+
+    expect(disabledRes.appliedTradeInCreditVnd).toBe(0);
+    expect(disabledRes.netVeloxPayableVnd).toBe(veloxPrice);
+    expect(disabledRes.estimatedTradeInValueVnd).toBe(enabledRes.estimatedTradeInValueVnd);
+  });
+
+  it('caps applied credit cleanly so net payable never drops below 0 VND', () => {
+    const res = evaluateTradeIn(
+      {
+        enabled: true,
+        vehicleId: 'merc-c300',
+        modelYear: 2025,
+        odometerKm: 5_000,
+        condition: 'excellent',
+      },
+      1_180_000_000, // Urban-S base price lower than 2025 C300 AMG value
+    );
+    expect(res.appliedTradeInCreditVnd).toBe(1_180_000_000);
+    expect(res.netVeloxPayableVnd).toBe(0);
+    expect(res.equityCoversPct).toBe(100);
+  });
+
+  it('auto-reduces bank auto-loan principal, monthly PMT, and interest when trade-in is applied', () => {
+    const veloxPrice = 2_600_000_000;
+    const appraisal = evaluateTradeIn(DEFAULT_TRADE_IN_INPUT, veloxPrice);
+
+    const loanWithoutTradeIn = computeAutoLoan({
+      vehiclePriceVnd: veloxPrice,
+      tradeInCreditVnd: 0,
+      downPaymentPct: 20,
+      termMonths: 60,
+      annualInterestRatePct: 8.4,
+    });
+
+    const loanWithTradeIn = computeAutoLoan({
+      vehiclePriceVnd: veloxPrice,
+      tradeInCreditVnd: appraisal.appliedTradeInCreditVnd,
+      downPaymentPct: 20,
+      termMonths: 60,
+      annualInterestRatePct: 8.4,
+    });
+
+    expect(loanWithTradeIn.netVehiclePriceVnd).toBe(
+      veloxPrice - appraisal.appliedTradeInCreditVnd,
+    );
+    expect(loanWithTradeIn.principalVnd).toBeLessThan(loanWithoutTradeIn.principalVnd);
+    expect(loanWithTradeIn.monthlyPaymentVnd).toBeLessThan(loanWithoutTradeIn.monthlyPaymentVnd);
+    expect(loanWithTradeIn.totalInterestVnd).toBeLessThan(loanWithoutTradeIn.totalInterestVnd);
   });
 });
 
@@ -236,7 +670,6 @@ describe('5-Year TCO vs Petrol SUV & Auto-Loan PMT Engine', () => {
   });
 
   it('calculates exact PMT auto-loan installment matching financial amortization math', () => {
-    // 1,000,000,000 VND vehicle, 20% down => 800,000,000 principal, 60 months @ 8.4% APR (0.7%/mo)
     const loan = computeAutoLoan({
       vehiclePriceVnd: 1_000_000_000,
       downPaymentPct: 20,
@@ -245,22 +678,32 @@ describe('5-Year TCO vs Petrol SUV & Auto-Loan PMT Engine', () => {
     });
     expect(loan.downPaymentVnd).toBe(200_000_000);
     expect(loan.principalVnd).toBe(800_000_000);
-    // Exact PMT for 800M @ 0.7%/mo over 60 mos = 16,374,686 VND
     expect(loan.monthlyPaymentVnd).toBeCloseTo(16_374_686, -3);
     expect(loan.totalInterestVnd).toBeGreaterThan(180_000_000);
     expect(loan.totalPayableVnd).toBe(loan.downPaymentVnd + loan.monthlyPaymentVnd * 60);
   });
 
-  it('handles 0% promotional APR loans without NaN or division by zero', () => {
-    const loan = computeAutoLoan({
+  it('handles 0% promotional APR loans and 100% trade-in coverage without NaN', () => {
+    const zeroApr = computeAutoLoan({
       vehiclePriceVnd: 1_200_000_000,
       downPaymentPct: 50,
       termMonths: 60,
       annualInterestRatePct: 0,
     });
-    expect(loan.principalVnd).toBe(600_000_000);
-    expect(loan.monthlyPaymentVnd).toBe(10_000_000);
-    expect(loan.totalInterestVnd).toBe(0);
+    expect(zeroApr.principalVnd).toBe(600_000_000);
+    expect(zeroApr.monthlyPaymentVnd).toBe(10_000_000);
+    expect(zeroApr.totalInterestVnd).toBe(0);
+
+    const fullTradeIn = computeAutoLoan({
+      vehiclePriceVnd: 1_200_000_000,
+      tradeInCreditVnd: 1_500_000_000,
+      downPaymentPct: 20,
+      termMonths: 60,
+      annualInterestRatePct: 8.4,
+    });
+    expect(fullTradeIn.netVehiclePriceVnd).toBe(0);
+    expect(fullTradeIn.principalVnd).toBe(0);
+    expect(fullTradeIn.monthlyPaymentVnd).toBe(0);
   });
 });
 
@@ -394,17 +837,23 @@ describe('Showroom Booking Anti-Double-Booking & Export Engine', () => {
   });
 });
 
-describe('EMVCo VietQR Techcombank & Local Vector QR Matrix Engine', () => {
+describe('MBBank Live & EMVCo VietQR Engine (970422 / 0325456574 / TRUONG VAN TINH)', () => {
+  it('configures exact real MBBank VietQR beneficiary credentials', () => {
+    expect(VIETQR_ACCOUNT.bankBin).toBe('970422');
+    expect(VIETQR_ACCOUNT.bankName).toBe('MBBank');
+    expect(VIETQR_ACCOUNT.accountNumber).toBe('0325456574');
+    expect(VIETQR_ACCOUNT.accountHolder).toBe('TRUONG VAN TINH');
+  });
+
   it('computes standard CRC-16/CCITT-FALSE checksum matching EMVCo test vector', () => {
-    // Standard CRC-16/CCITT-FALSE check value for "123456789" is 0x29B1
     expect(computeCrc16Ccitt('123456789')).toBe('29B1');
   });
 
-  it('builds a valid NAPAS247 Techcombank VietQR payload with exact BIN, account, amount & CRC', () => {
+  it('builds a valid NAPAS247 MBBank VietQR payload with exact BIN, account, amount & CRC', () => {
     const payload = buildVietQrPayload(20_000_000, 'VELOX VLX-GT9-8812');
     expect(payload).toContain('A000000727');
-    expect(payload).toContain(VIETQR_ACCOUNT.bankBin);
-    expect(payload).toContain(VIETQR_ACCOUNT.accountNumber);
+    expect(payload).toContain('970422');
+    expect(payload).toContain('0325456574');
     expect(payload).toContain('5303704'); // VND
     expect(payload).toContain('540820000000'); // 20,000,000 VND
     expect(payload).toContain('5802VN');
@@ -414,7 +863,15 @@ describe('EMVCo VietQR Techcombank & Local Vector QR Matrix Engine', () => {
     expect(embeddedCrc).toBe(computeCrc16Ccitt(bodyWithoutCrc));
   });
 
-  it('synchronously renders a square boolean QR matrix for both VietQR and Reservation Pass', () => {
+  it('builds a valid live img.vietqr.io MBBank Quick Link URL with sanitized memo & holder name', () => {
+    const url = buildLiveVietQrImageUrl(20_000_000, 'VELOX <script> DEPOSIT 01');
+    expect(url).toContain('https://img.vietqr.io/image/970422-0325456574-compact2.png?');
+    expect(url).toContain('amount=20000000');
+    expect(url).toContain('accountName=TRUONG+VAN+TINH');
+    expect(url).not.toContain('<script>');
+  });
+
+  it('synchronously renders a square boolean QR matrix for offline EMVCo fallback', () => {
     const payload = buildVietQrPayload(20_000_000, 'VELOX DEPOSIT');
     const matrix = generateQrMatrix(payload);
     expect(matrix.size).toBeGreaterThanOrEqual(29);

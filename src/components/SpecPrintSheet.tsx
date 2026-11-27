@@ -3,11 +3,14 @@ import { formatCurrency } from '../engines/evPhysics';
 import { buildVietQrPayload } from '../engines/vietQr';
 import type {
   AutoLoanResult,
+  BookingRecord,
   ComputedBuildSpec,
   Currency,
   Language,
   RangePhysicsResult,
+  RoutePlanResult,
   TcoResult,
+  TradeInValuationResult,
 } from '../types/velox';
 import { EvStudioBlueprint } from './EvStudioBlueprint';
 import { IconVeloxMark } from './Icons';
@@ -16,8 +19,11 @@ import { QrSvg } from './QrSvg';
 interface SpecPrintSheetProps {
   spec: ComputedBuildSpec;
   physics: RangePhysicsResult;
+  routePlan: RoutePlanResult;
+  tradeIn: TradeInValuationResult;
   tco: TcoResult;
   loan: AutoLoanResult;
+  latestBooking?: BookingRecord;
   lang: Language;
   currency: Currency;
 }
@@ -25,12 +31,17 @@ interface SpecPrintSheetProps {
 export function SpecPrintSheet({
   spec,
   physics,
+  routePlan,
+  tradeIn,
   tco,
   loan,
+  latestBooking,
   lang,
   currency,
 }: SpecPrintSheetProps) {
-  const depositMemo = `VELOX SPEC ${spec.buildCode}`;
+  const depositMemo = latestBooking
+    ? `VELOX ${latestBooking.reservationId} ${spec.buildCode}`
+    : `VELOX SPEC ${spec.buildCode}`;
   const qrValue = buildVietQrPayload(spec.depositVnd, depositMemo);
 
   return (
@@ -45,16 +56,21 @@ export function SpecPrintSheet({
             </div>
             <div className="font-mono-tech text-[10px] text-[#475569] uppercase">
               {lang === 'vi'
-                ? 'HỒ SƠ KỸ THUẬT & BÁO GIÁ CẤU HÌNH A4'
-                : 'A4 TECHNICAL SPECIFICATION & CONFIGURATION DOSSIER'}
+                ? 'HỒ SƠ PRO-FORMA SHOWROOM & BÁO GIÁ KỸ THUẬT A4'
+                : 'A4 SHOWROOM PRO-FORMA DOSSIER & TECHNICAL SPECIFICATION'}
             </div>
           </div>
         </div>
         <div className="text-right font-mono-tech">
           <div className="text-xs font-bold">{spec.buildCode}</div>
           <div className="text-[11px] text-[#475569]">
-            {spec.model.name} • 800V SiC
+            {spec.model.name} • {spec.model.batteryGrossKwh} kWh 800V
           </div>
+          {latestBooking && (
+            <div className="text-[10px] font-semibold text-[#1d4ed8]">
+              PASS {latestBooking.reservationId} • {latestBooking.date} {latestBooking.timeSlot}
+            </div>
+          )}
         </div>
       </div>
 
@@ -69,11 +85,11 @@ export function SpecPrintSheet({
         />
       </div>
 
-      {/* Two-Column Technical & Financial Table */}
+      {/* Two-Column Pro-Forma Pricing & Engineering Telemetry */}
       <div className="grid grid-cols-2 gap-6 text-xs">
         <div>
           <h3 className="mb-2 border-b border-[#cbd5e1] pb-1 font-display text-sm font-bold uppercase">
-            {lang === 'vi' ? 'Cấu Hình Đã Chọn' : 'Configured Specification'}
+            {lang === 'vi' ? 'Cấu Hình & Báo Giá Pro-Forma' : 'Configuration & Pro-Forma Pricing'}
           </h3>
           <dl className="space-y-1.5 font-mono-tech">
             <div className="flex justify-between">
@@ -81,14 +97,16 @@ export function SpecPrintSheet({
               <dd className="font-semibold">{spec.model.name}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-[#475569]">Paint</dt>
+              <dt className="text-[#475569]">Battery</dt>
               <dd className="font-semibold">
-                {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn}
+                {lang === 'vi' ? spec.model.batteryChemistryVi : spec.model.batteryChemistryEn}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-[#475569]">Wheels</dt>
-              <dd className="font-semibold">{spec.rim.size}&quot; Forged</dd>
+              <dt className="text-[#475569]">Paint / Wheels</dt>
+              <dd className="font-semibold">
+                {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} • {spec.rim.size}&quot;
+              </dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#475569]">Interior</dt>
@@ -102,23 +120,35 @@ export function SpecPrintSheet({
                 {spec.autonomousFsd ? 'Active (LiDAR + Orin-X)' : 'Standard'}
               </dd>
             </div>
-            <div className="flex justify-between border-t border-[#cbd5e1] pt-1.5 text-sm">
-              <dt className="font-bold">Total Price</dt>
-              <dd className="font-bold">
-                {formatCurrency(spec.totalPriceVnd, currency)}
-              </dd>
+            <div className="flex justify-between border-t border-[#cbd5e1] pt-1.5">
+              <dt className="text-[#475569]">Configured MSRP</dt>
+              <dd className="font-semibold">{formatCurrency(spec.totalPriceVnd, currency)}</dd>
+            </div>
+            {tradeIn.enabled && tradeIn.appliedTradeInCreditVnd > 0 && (
+              <div className="flex justify-between text-[#1d4ed8]">
+                <dt>Trade-In ({tradeIn.vehicle.name})</dt>
+                <dd className="font-semibold">
+                  -{formatCurrency(tradeIn.appliedTradeInCreditVnd, currency)}
+                </dd>
+              </div>
+            )}
+            <div className="flex justify-between border-t border-[#0b0e14] pt-1.5 text-sm">
+              <dt className="font-bold">Net Payable</dt>
+              <dd className="font-bold">{formatCurrency(loan.netVehiclePriceVnd, currency)}</dd>
             </div>
           </dl>
         </div>
 
         <div>
           <h3 className="mb-2 border-b border-[#cbd5e1] pb-1 font-display text-sm font-bold uppercase">
-            {lang === 'vi' ? 'Hiệu Năng & Tài Chính' : 'Telemetry & 5-Year Economics'}
+            {lang === 'vi' ? 'Hiệu Năng, Lộ Trình & Tài Chính' : 'Telemetry, Route & Financing'}
           </h3>
           <dl className="space-y-1.5 font-mono-tech">
             <div className="flex justify-between">
-              <dt className="text-[#475569]">0–100 km/h</dt>
-              <dd className="font-semibold">{spec.zeroToHundredSec} s</dd>
+              <dt className="text-[#475569]">0–100 km/h / Cd</dt>
+              <dd className="font-semibold">
+                {spec.zeroToHundredSec} s / Cd {spec.effectiveCd}
+              </dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#475569]">WLTP / Real-World</dt>
@@ -127,16 +157,21 @@ export function SpecPrintSheet({
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-[#475569]">Drag Coeff / Mass</dt>
+              <dt className="text-[#475569]">Planned Corridor</dt>
               <dd className="font-semibold">
-                Cd {spec.effectiveCd} / {spec.effectiveWeightKg} kg
+                {routePlan.route.originEn} → {routePlan.route.destinationEn} (
+                {routePlan.stopsRequired} stops)
+              </dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-[#475569]">Arrival SOC / Savings</dt>
+              <dd className="font-semibold">
+                {routePlan.finalArrivalSocPct}% / {formatCurrency(routePlan.petrolSavingsVnd, currency)}
               </dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#475569]">5-Yr EV Savings</dt>
-              <dd className="font-semibold">
-                {formatCurrency(tco.netSavings5YrVnd, currency)}
-              </dd>
+              <dd className="font-semibold">{formatCurrency(tco.netSavings5YrVnd, currency)}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#475569]">Est. Monthly PMT</dt>
@@ -152,23 +187,23 @@ export function SpecPrintSheet({
         </div>
       </div>
 
-      {/* Priority VietQR Deposit Block */}
-      <div className="mt-6 flex items-center justify-between gap-4 rounded-lg border border-[#cbd5e1] p-4">
+      {/* MBBank VietQR Priority Deposit Block */}
+      <div className="mt-5 flex items-center justify-between gap-4 rounded-lg border border-[#cbd5e1] p-4">
         <div className="space-y-1 font-mono-tech text-xs">
           <div className="font-display text-sm font-bold">
-            Priority Production Slot Deposit — VietQR NAPAS247
+            Priority Production Slot Deposit — MBBank VietQR NAPAS247
           </div>
           <div>
-            {VIETQR_ACCOUNT.bankName} ({VIETQR_ACCOUNT.bankBin}) • Account{' '}
+            {VIETQR_ACCOUNT.bankName} (BIN {VIETQR_ACCOUNT.bankBin}) • Account{' '}
             <strong>{VIETQR_ACCOUNT.accountNumber}</strong>
           </div>
-          <div>Holder: {VIETQR_ACCOUNT.accountHolder}</div>
+          <div>Account Holder: {VIETQR_ACCOUNT.accountHolder}</div>
           <div>
-            Amount: <strong>{formatCurrency(spec.depositVnd, currency)}</strong> • Memo:{' '}
+            Deposit: <strong>{formatCurrency(spec.depositVnd, currency)}</strong> • Memo:{' '}
             <strong>{depositMemo}</strong>
           </div>
         </div>
-        <QrSvg value={qrValue} sizePx={104} label="VietQR Priority Deposit" />
+        <QrSvg value={qrValue} sizePx={104} label="MBBank VietQR Priority Deposit" />
       </div>
     </div>
   );

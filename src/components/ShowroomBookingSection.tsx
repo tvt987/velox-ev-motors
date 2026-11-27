@@ -9,7 +9,6 @@ import {
   getShowroomSlots,
 } from '../engines/bookingEngine';
 import { formatCurrency } from '../engines/evPhysics';
-import { buildVietQrPayload } from '../engines/vietQr';
 import type {
   BookingRecord,
   ComputedBuildSpec,
@@ -24,8 +23,11 @@ import {
   IconCopy,
   IconDownload,
   IconMapPin,
+  IconPrinter,
+  IconShieldCheck,
 } from './Icons';
 import { QrSvg } from './QrSvg';
+import { VietQrDisplay } from './VietQrDisplay';
 
 interface ShowroomBookingSectionProps {
   spec: ComputedBuildSpec;
@@ -34,6 +36,7 @@ interface ShowroomBookingSectionProps {
   currency: Currency;
   t: TranslationDict;
   onBookingCreated: (booking: BookingRecord) => void;
+  onPrintProForma: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -44,6 +47,7 @@ export function ShowroomBookingSection({
   currency,
   t,
   onBookingCreated,
+  onPrintProForma,
   onNotify,
 }: ShowroomBookingSectionProps) {
   const [showroomId, setShowroomId] = useState<ShowroomId>('hcmc');
@@ -63,7 +67,6 @@ export function ShowroomBookingSection({
     [showroomId, date, bookings],
   );
 
-  // Keep selectedSlot pointing to an available open window
   useEffect(() => {
     const current = slots.find((s) => s.timeSlot === selectedSlot);
     if (!current || !current.available) {
@@ -133,11 +136,6 @@ export function ShowroomBookingSection({
     ? `VELOX ${activeBooking.reservationId} ${activeBooking.buildCode}`
     : `VELOX DEPOSIT ${spec.buildCode}`;
 
-  const vietQrPayload = useMemo(
-    () => buildVietQrPayload(spec.depositVnd, transferMemo),
-    [spec.depositVnd, transferMemo],
-  );
-
   const handleCopyMemo = async () => {
     try {
       await navigator.clipboard.writeText(transferMemo);
@@ -151,23 +149,31 @@ export function ShowroomBookingSection({
   };
 
   return (
-    <section
-      id="showroom"
-      className="bg-[var(--bg-subtle)] py-14 sm:py-16 lg:py-20"
-    >
+    <section id="showroom" className="scroll-mt-16 bg-[var(--bg)] py-14 sm:py-16 lg:py-20">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
         {/* Heading */}
-        <div className="mb-8 max-w-3xl">
-          <div className="mb-1.5 inline-flex items-center gap-2 font-mono-tech text-[11px] font-semibold tracking-[0.18em] text-[var(--cobalt-bright)] uppercase">
-            <IconMapPin className="h-3.5 w-3.5" />
-            {t.showroom.eyebrow}
+        <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-3xl">
+            <div className="mb-1.5 inline-flex items-center gap-2 font-mono-tech text-[11px] font-semibold tracking-[0.18em] text-[var(--cobalt-bright)] uppercase">
+              <IconMapPin className="h-3.5 w-3.5" />
+              {t.showroom.eyebrow}
+            </div>
+            <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl lg:text-4xl">
+              {t.showroom.title}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-[15px]">
+              {t.showroom.subtitle}
+            </p>
           </div>
-          <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl lg:text-4xl">
-            {t.showroom.title}
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-[15px]">
-            {t.showroom.subtitle}
-          </p>
+
+          <button
+            type="button"
+            onClick={onPrintProForma}
+            className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-hover)] lg:self-auto cursor-pointer"
+          >
+            <IconPrinter className="h-4 w-4 text-[var(--lime)]" />
+            {t.showroom.printProForma}
+          </button>
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -228,22 +234,20 @@ export function ShowroomBookingSection({
                   >
                     {t.showroom.selectDate}
                   </label>
-                  <div className="relative">
-                    <input
-                      id="booking-date-input"
-                      data-testid="booking-date-input"
-                      type="date"
-                      value={date}
-                      min={getDefaultBookingDate()}
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          setDate(e.target.value);
-                          setErrorMsg(null);
-                        }
-                      }}
-                      className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3.5 py-2 font-mono-tech text-sm text-[var(--ink)] outline-none focus:border-[var(--cobalt-bright)]"
-                    />
-                  </div>
+                  <input
+                    id="booking-date-input"
+                    data-testid="booking-date-input"
+                    type="date"
+                    value={date}
+                    min={getDefaultBookingDate()}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setDate(e.target.value);
+                        setErrorMsg(null);
+                      }
+                    }}
+                    className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3.5 py-2 font-mono-tech text-sm text-[var(--ink)] outline-none focus:border-[var(--cobalt-bright)]"
+                  />
                 </div>
                 <div className="flex flex-wrap items-center gap-3 font-mono-tech text-[10px] text-[var(--muted)]">
                   <span className="inline-flex items-center gap-1.5">
@@ -315,7 +319,7 @@ export function ShowroomBookingSection({
             </div>
           </div>
 
-          {/* Right Column: Driver Form OR Issued QR Reservation Pass + VietQR */}
+          {/* Right Column: Driver Form OR Issued QR Reservation Pass + Live MBBank VietQR */}
           <div className="lg:col-span-6">
             {activeBooking ? (
               <div
@@ -401,7 +405,7 @@ export function ShowroomBookingSection({
                   </div>
                 </div>
 
-                {/* Techcombank VietQR Deposit Card */}
+                {/* Live MBBank VietQR Deposit Card (970422 / 0325456574 / TRUONG VAN TINH) */}
                 {activeBooking.depositRequested && (
                   <div
                     data-testid="vietqr-deposit-panel"
@@ -418,10 +422,12 @@ export function ShowroomBookingSection({
 
                     <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
                       <div className="shrink-0">
-                        <QrSvg
-                          value={vietQrPayload}
+                        <VietQrDisplay
+                          amountVnd={spec.depositVnd}
+                          memo={transferMemo}
                           sizePx={148}
-                          label="Techcombank VietQR Priority Build Deposit"
+                          liveLabel={t.showroom.vietQrModeLive}
+                          offlineLabel={t.showroom.vietQrModeOffline}
                         />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1.5 font-mono-tech text-xs">
@@ -583,14 +589,16 @@ export function ShowroomBookingSection({
                   </label>
                 </div>
 
-                {/* Live Techcombank VietQR Deposit Preview Strip */}
+                {/* Live MBBank VietQR Deposit Preview Strip */}
                 {depositRequested && (
                   <div className="flex flex-col items-start gap-3.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-3.5 sm:flex-row sm:items-center">
                     <div className="shrink-0">
-                      <QrSvg
-                        value={vietQrPayload}
-                        sizePx={96}
-                        label="Techcombank VietQR Preview"
+                      <VietQrDisplay
+                        amountVnd={spec.depositVnd}
+                        memo={transferMemo}
+                        sizePx={104}
+                        liveLabel={t.showroom.vietQrModeLive}
+                        offlineLabel={t.showroom.vietQrModeOffline}
                       />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1 text-xs">
@@ -628,6 +636,56 @@ export function ShowroomBookingSection({
             )}
           </div>
         </div>
+
+        {/* Persisted Showroom Reservations Vault Strip */}
+        {bookings.length > 0 && (
+          <div
+            data-testid="reservations-vault-strip"
+            className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 font-display text-sm font-bold text-[var(--ink)]">
+                <IconShieldCheck className="h-4 w-4 text-[var(--lime)]" />
+                {t.showroom.vaultStripTitle} ({bookings.length})
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {bookings.map((b) => {
+                const room = SHOWROOMS.find((s) => s.id === b.showroomId) ?? SHOWROOMS[0];
+                return (
+                  <div
+                    key={b.reservationId}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono-tech text-xs font-bold text-[var(--lime)]">
+                          {b.reservationId}
+                        </span>
+                        <span className="font-mono-tech text-[10px] text-[var(--muted)]">
+                          {b.buildCode}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-xs font-semibold text-[var(--ink)]">
+                        {EV_MODELS[b.modelId].name} • {b.customerName}
+                      </div>
+                      <div className="truncate font-mono-tech text-[10px] text-[var(--muted)]">
+                        {lang === 'vi' ? room.cityVi : room.cityEn} • {b.date} {b.timeSlot}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBooking(b)}
+                      className="shrink-0 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-mono-tech text-[11px] font-semibold text-[var(--ink)] transition-colors hover:border-[var(--cobalt-bright)] cursor-pointer"
+                    >
+                      {t.showroom.openPass}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

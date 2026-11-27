@@ -8,8 +8,27 @@ export type RimSize = 19 | 20 | 21;
 export type InteriorId = 'weavetek' | 'nappa' | 'chalk';
 export type HvacMode = 'off' | 'eco' | 'standard' | 'max';
 export type StageViewMode = '3d' | 'side' | 'chassis';
-export type CameraPreset = 'hero' | 'side' | 'top' | 'rear';
+export type CameraPreset = 'hero' | 'front' | 'rear' | 'roof' | 'wheel' | 'cockpit';
+export type LightingEnv = 'obsidian' | 'tunnel' | 'alpine';
 export type ShowroomId = 'hcmc' | 'hanoi' | 'danang';
+
+export type RouteId =
+  | 'hcm-phanthiet'
+  | 'hcm-dalat'
+  | 'hcm-nhatrang'
+  | 'hn-halong'
+  | 'hn-sapa'
+  | 'dn-quynhon';
+
+export type TradeInVehicleId =
+  | 'merc-c300'
+  | 'bmw-320i'
+  | 'vf8-plus'
+  | 'camry-25q'
+  | 'cx5-sig'
+  | 'crv-hybrid';
+
+export type TradeInCondition = 'excellent' | 'good' | 'fair';
 
 export interface EvModelSpec {
   id: ModelId;
@@ -21,6 +40,8 @@ export interface EvModelSpec {
   taglineVi: string;
   drivetrainEn: string;
   drivetrainVi: string;
+  batteryChemistryEn: string;
+  batteryChemistryVi: string;
   basePriceVnd: number;
   comparablePetrolPriceVnd: number;
   comparablePetrolLPer100Km: number;
@@ -144,6 +165,113 @@ export interface RangePhysicsResult {
   routes: RouteFeasibility[];
 }
 
+export interface SuperchargerStationSpec {
+  id: string;
+  nameEn: string;
+  nameVi: string;
+  distanceFromStartKm: number;
+  powerKw: number;
+  stalls: number;
+  mapX: number;
+  mapY: number;
+}
+
+export interface VietnamRouteSpec {
+  id: RouteId;
+  region: 'south' | 'north' | 'central';
+  originEn: string;
+  originVi: string;
+  destinationEn: string;
+  destinationVi: string;
+  highwayEn: string;
+  highwayVi: string;
+  distanceKm: number;
+  elevationGainM: number;
+  typicalAmbientC: number;
+  originCoords: [number, number];
+  destinationCoords: [number, number];
+  waypoints: Array<[number, number]>;
+  elevationProfile: number[];
+  superchargers: SuperchargerStationSpec[];
+}
+
+export interface RoutePlannerInput {
+  routeId: RouteId;
+  speedKmh: number;
+  hvacMode: HvacMode;
+  passengers: number;
+  departureSocPct: number;
+  chargingTariffVndPerKwh?: number;
+  petrolPriceVndPerLiter?: number;
+}
+
+export interface SuperchargerStopPlan {
+  station: SuperchargerStationSpec;
+  arrivalSocPct: number;
+  departSocPct: number;
+  energyAddedKwh: number;
+  chargeMinutes: number;
+  peakUsedKw: number;
+}
+
+export interface RoutePlanResult {
+  route: VietnamRouteSpec;
+  totalMassKg: number;
+  usableBatteryKwh: number;
+  flatEnergyKwh: number;
+  climbEnergyKwh: number;
+  totalTripEnergyKwh: number;
+  avgWhPerKm: number;
+  singleChargeArrivalSocPct: number;
+  finalArrivalSocPct: number;
+  reachableNonStop: boolean;
+  stopsRequired: number;
+  stops: SuperchargerStopPlan[];
+  totalChargeMinutes: number;
+  ratedCharge10to80Min: number;
+  estimatedDriveMinutes: number;
+  totalTripMinutes: number;
+  evChargingCostVnd: number;
+  petrolCostVnd: number;
+  petrolSavingsVnd: number;
+  co2SavedKg: number;
+}
+
+export interface TradeInVehicleSpec {
+  id: TradeInVehicleId;
+  name: string;
+  brand: string;
+  segmentEn: string;
+  segmentVi: string;
+  referenceMsrpVnd: number;
+  year1Retention: number;
+  annualDecay: number;
+}
+
+export interface TradeInInput {
+  enabled: boolean;
+  vehicleId: TradeInVehicleId;
+  modelYear: number;
+  odometerKm: number;
+  condition: TradeInCondition;
+}
+
+export interface TradeInValuationResult {
+  vehicle: TradeInVehicleSpec;
+  enabled: boolean;
+  ageYears: number;
+  expectedOdometerKm: number;
+  baseMarketValueVnd: number;
+  mileageAdjustmentVnd: number;
+  conditionAdjustmentVnd: number;
+  veloxUpgradeBonusVnd: number;
+  estimatedTradeInValueVnd: number;
+  appliedTradeInCreditVnd: number;
+  netVeloxPayableVnd: number;
+  equityCoversPct: number;
+  retentionPct: number;
+}
+
 export interface TcoInput {
   annualKm: number;
   electricityVndPerKwh: number;
@@ -181,12 +309,16 @@ export interface TcoResult {
 
 export interface AutoLoanInput {
   vehiclePriceVnd: number;
+  tradeInCreditVnd?: number;
   downPaymentPct: number;
   termMonths: number;
   annualInterestRatePct: number;
 }
 
 export interface AutoLoanResult {
+  grossVehiclePriceVnd: number;
+  tradeInCreditVnd: number;
+  netVehiclePriceVnd: number;
   downPaymentVnd: number;
   principalVnd: number;
   monthlyPaymentVnd: number;

@@ -10,8 +10,10 @@ import {
   IconVeloxMark,
 } from './components/Icons';
 import { RangePhysicsLab } from './components/RangePhysicsLab';
+import { RoutePlannerSection } from './components/RoutePlannerSection';
 import { SavedBuildsDrawer } from './components/SavedBuildsDrawer';
 import { ShowroomBookingSection } from './components/ShowroomBookingSection';
+import { SpecArenaSection } from './components/SpecArenaSection';
 import { SpecPrintSheet } from './components/SpecPrintSheet';
 import { TRANSLATIONS } from './data/i18n';
 import { DEFAULT_BUILD_CONFIG } from './data/veloxCatalog';
@@ -25,16 +27,21 @@ import {
   computeFiveYearTco,
   simulateRealWorldRange,
 } from './engines/evPhysics';
+import { planVietnamEvRoute } from './engines/routePlannerEngine';
+import { DEFAULT_TRADE_IN_INPUT, evaluateTradeIn } from './engines/tradeInEngine';
 import type {
   AutoLoanInput,
   BookingRecord,
   BuildConfig,
   Currency,
   Language,
+  ModelId,
   PhysicsEnvInput,
+  RoutePlannerInput,
   SavedBuildRecord,
   TcoInput,
   ThemeMode,
+  TradeInInput,
 } from './types/velox';
 import { triggerTextDownload } from './utils/fileExport';
 
@@ -92,6 +99,16 @@ export function App() {
     hvacMode: 'standard',
   });
 
+  const [routeInput, setRouteInput] = useState<RoutePlannerInput>({
+    routeId: 'hcm-dalat',
+    speedKmh: 100,
+    hvacMode: 'standard',
+    passengers: 3,
+    departureSocPct: 90,
+  });
+
+  const [tradeInInput, setTradeInInput] = useState<TradeInInput>(DEFAULT_TRADE_IN_INPUT);
+
   const [tcoUserPrefs, setTcoUserPrefs] = useState({
     annualKm: 20_000,
     electricityVndPerKwh: 3_200,
@@ -125,7 +142,7 @@ export function App() {
     try {
       window.localStorage.setItem(STORAGE_KEYS.theme, theme);
     } catch {
-      // Ignore storage quota / privacy mode restrictions
+      // Ignore storage quota / privacy restrictions
     }
   }, [theme]);
 
@@ -172,9 +189,14 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Deterministic live engineering & finance calculations
+  // Deterministic live engineering, route, trade-in & finance calculations
   const spec = useMemo(() => computeBuildSpec(config), [config]);
   const physics = useMemo(() => simulateRealWorldRange(config, env), [config, env]);
+  const routePlan = useMemo(() => planVietnamEvRoute(config, routeInput), [config, routeInput]);
+  const tradeIn = useMemo(
+    () => evaluateTradeIn(tradeInInput, spec.totalPriceVnd),
+    [tradeInInput, spec.totalPriceVnd],
+  );
 
   const tcoInput: TcoInput = useMemo(
     () => ({
@@ -195,8 +217,9 @@ export function App() {
     () => ({
       ...loanUserPrefs,
       vehiclePriceVnd: spec.totalPriceVnd,
+      tradeInCreditVnd: tradeIn.appliedTradeInCreditVnd,
     }),
-    [loanUserPrefs, spec.totalPriceVnd],
+    [loanUserPrefs, spec.totalPriceVnd, tradeIn.appliedTradeInCreditVnd],
   );
 
   const loan = useMemo(() => computeAutoLoan(loanInput), [loanInput]);
@@ -207,6 +230,14 @@ export function App() {
 
   const handleUpdateEnv = useCallback((patch: Partial<PhysicsEnvInput>) => {
     setEnv((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleUpdateRouteInput = useCallback((patch: Partial<RoutePlannerInput>) => {
+    setRouteInput((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleUpdateTradeInInput = useCallback((patch: Partial<TradeInInput>) => {
+    setTradeInInput((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const handleUpdateTcoInput = useCallback((patch: Partial<TcoInput>) => {
@@ -248,6 +279,15 @@ export function App() {
     setSavedBuilds((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const handleDeleteBooking = useCallback((reservationId: string) => {
+    setBookings((prev) => prev.filter((b) => b.reservationId !== reservationId));
+  }, []);
+
+  const handleSelectModelFromArena = useCallback((modelId: ModelId) => {
+    setConfig((prev) => ({ ...prev, modelId }));
+    document.getElementById('studio')?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
   const handleExportCsv = useCallback(() => {
     const csv = generateBuildSpecCsv(spec, physics, tco);
     triggerTextDownload(csv, `${spec.buildCode}-velox-specs.csv`, 'text/csv;charset=utf-8');
@@ -269,9 +309,13 @@ export function App() {
     document.getElementById('showroom')?.scrollIntoView({ behavior: 'smooth' });
   }, []);
 
+  const vaultTotalCount = savedBuilds.length + bookings.length;
+
   const navItems = [
     { href: '#studio', label: t.nav.studio },
+    { href: '#arena', label: t.nav.arena },
     { href: '#physics', label: t.nav.physics },
+    { href: '#routes', label: t.nav.routes },
     { href: '#finance', label: t.nav.finance },
     { href: '#showroom', label: t.nav.showroom },
   ];
@@ -280,15 +324,15 @@ export function App() {
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
       {/* Sticky Precision Header */}
       <header className="no-print sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-2.5 px-4 sm:px-6 lg:px-8">
           {/* Brand Wordmark */}
           <a
             href="#studio"
-            className="flex shrink-0 items-center gap-2.5 text-[var(--ink)] no-underline"
+            className="flex shrink-0 items-center gap-2 text-[var(--ink)] no-underline"
           >
             <IconVeloxMark className="h-7 w-7 text-[var(--ink)]" />
-            <div className="flex items-baseline gap-2">
-              <span className="font-display text-base font-bold tracking-[0.22em]">
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-display text-base font-bold tracking-[0.2em]">
                 VELOX
               </span>
               <span className="hidden rounded border border-[var(--border-strong)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--lime)] sm:inline-block">
@@ -299,14 +343,14 @@ export function App() {
 
           {/* Primary Navigation (Desktop) */}
           <nav
-            className="hidden items-center gap-6 lg:flex"
+            className="hidden items-center gap-4 lg:flex xl:gap-5"
             aria-label="Primary sections"
           >
             {navItems.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="text-xs font-semibold tracking-wider text-[var(--ink-secondary)] uppercase transition-colors hover:text-[var(--ink)]"
+                className="whitespace-nowrap text-[11px] font-semibold tracking-wider text-[var(--ink-secondary)] uppercase transition-colors hover:text-[var(--ink)]"
               >
                 {item.label}
               </a>
@@ -314,8 +358,8 @@ export function App() {
           </nav>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Saved Garage Button */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Persistent Vault Button */}
             <button
               type="button"
               data-testid="btn-open-saved"
@@ -323,12 +367,12 @@ export function App() {
               className="hidden items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] sm:inline-flex cursor-pointer"
             >
               <IconBookmark className="h-3.5 w-3.5 text-[var(--lime)]" />
-              <span className="hidden xl:inline">{t.nav.savedBuilds}</span>
+              <span className="hidden xl:inline">{t.nav.vault}</span>
               <span
                 data-testid="saved-count-badge"
                 className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-[var(--ink)]"
               >
-                {savedBuilds.length}
+                {vaultTotalCount}
               </span>
             </button>
 
@@ -419,7 +463,7 @@ export function App() {
             <button
               type="button"
               onClick={scrollToShowroom}
-              className="hidden rounded-lg bg-[var(--cobalt)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--cobalt-bright)] lg:inline-flex cursor-pointer"
+              className="hidden whitespace-nowrap rounded-lg bg-[var(--cobalt)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--cobalt-bright)] lg:inline-flex cursor-pointer"
             >
               {t.nav.bookDrive}
             </button>
@@ -445,7 +489,7 @@ export function App() {
         {/* Mobile Navigation Dropdown */}
         {mobileMenuOpen && (
           <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 lg:hidden">
-            <nav className="flex flex-col gap-2" aria-label="Mobile sections">
+            <nav className="flex flex-col gap-1.5" aria-label="Mobile sections">
               {navItems.map((item) => (
                 <a
                   key={item.href}
@@ -493,7 +537,7 @@ export function App() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] cursor-pointer"
               >
                 <IconBookmark className="h-3.5 w-3.5 text-[var(--lime)]" />
-                {t.nav.savedBuilds} ({savedBuilds.length})
+                {t.nav.vault} ({vaultTotalCount})
               </button>
             </div>
           </div>
@@ -517,6 +561,14 @@ export function App() {
           onBookBuild={scrollToShowroom}
         />
 
+        <SpecArenaSection
+          activeModelId={config.modelId}
+          lang={lang}
+          currency={currency}
+          t={t}
+          onSelectModel={handleSelectModelFromArena}
+        />
+
         <RangePhysicsLab
           config={config}
           spec={spec}
@@ -527,15 +579,29 @@ export function App() {
           onUpdateEnv={handleUpdateEnv}
         />
 
+        <RoutePlannerSection
+          spec={spec}
+          input={routeInput}
+          plan={routePlan}
+          lang={lang}
+          currency={currency}
+          t={t}
+          onUpdateInput={handleUpdateRouteInput}
+        />
+
         <FinanceTcoSection
           spec={spec}
           tcoInput={tcoInput}
           tco={tco}
+          tradeInInput={tradeInInput}
+          tradeIn={tradeIn}
           loanInput={loanInput}
           loan={loan}
+          lang={lang}
           currency={currency}
           t={t}
           onUpdateTcoInput={handleUpdateTcoInput}
+          onUpdateTradeInInput={handleUpdateTradeInInput}
           onUpdateLoanInput={handleUpdateLoanInput}
         />
 
@@ -548,6 +614,7 @@ export function App() {
           onBookingCreated={(booking) =>
             setBookings((prev) => [booking, ...prev])
           }
+          onPrintProForma={handlePrintDossier}
           onNotify={notify}
         />
       </main>
@@ -573,10 +640,11 @@ export function App() {
         </div>
       </footer>
 
-      {/* Saved Builds Drawer */}
+      {/* Persistent Vault Drawer (Saved Configurations & Reservations) */}
       <SavedBuildsDrawer
         open={drawerOpen}
         builds={savedBuilds}
+        bookings={bookings}
         lang={lang}
         currency={currency}
         t={t}
@@ -586,6 +654,7 @@ export function App() {
           notify(`${t.configurator.loadBuild}: ${computeBuildSpec(nextConfig).buildCode}`);
         }}
         onDeleteBuild={handleDeleteBuild}
+        onDeleteBooking={handleDeleteBooking}
       />
 
       {/* Toast Notification */}
@@ -599,12 +668,15 @@ export function App() {
         </div>
       )}
 
-      {/* A4 Print Specification Dossier */}
+      {/* Printable A4 Showroom Pro-Forma Dossier */}
       <SpecPrintSheet
         spec={spec}
         physics={physics}
+        routePlan={routePlan}
+        tradeIn={tradeIn}
         tco={tco}
         loan={loan}
+        latestBooking={bookings[0]}
         lang={lang}
         currency={currency}
       />

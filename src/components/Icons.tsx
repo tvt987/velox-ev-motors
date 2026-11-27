@@ -190,3 +190,78 @@ export function IconTrash(props: IconProps) {
     </svg>
   );
 }
+
+export function IconXray(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
+      <rect x="6" y="7.5" width="8" height="5" rx="0.8" />
+      <path d="M10 4.5V7.5M10 12.5V15.5M2.5 10H6M14 10H17.5" />
+    </svg>
+  );
+}
+
+export function IconHeadlight(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M8.5 5.5C5.2 5.5 3 7.4 3 10C3 12.6 5.2 14.5 8.5 14.5H10V5.5H8.5Z" />
+      <path d="M13 7H17.5M13 10H18M13 13H17.5" />
+    </svg>
+  );
+}
+
+export function IconSpoiler(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M3 7.5L17 5.5L15.8 9.2L4.2 10.2L3 7.5Z" />
+      <path d="M7.5 10V15M13 9.5V15M4.5 15H16" />
+    </svg>
+  );
+}
+
+export function IconLighting(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M6 4.5H14L15.5 8H4.5L6 4.5Z" />
+      <path d="M6.5 10.5L4.5 15.5M10 10.5V16M13.5 10.5L15.5 15.5" />
+    </svg>
+  );
+}
+
+export function IconRoute(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="5" cy="15" r="2.2" />
+      <circle cx="15" cy="5" r="2.2" />
+      <path d="M7.2 15H11C12.7 15 14 13.7 14 12C14 10.3 12.7 9 11 9H8.5C6.8 9 5.5 7.7 5.5 6C5.5 4.3 6.8 3 8.5 3H12.8" />
+    </svg>
+  );
+}
+
+export function IconTradeIn(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M3.5 7H16.5L13.2 3.8" />
+      <path d="M16.5 13H3.5L6.8 16.2" />
+    </svg>
+  );
+}
+
+export function IconCompare(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="2.5" y="4" width="4.2" height="12" rx="1" />
+      <rect x="7.9" y="4" width="4.2" height="12" rx="1" />
+      <rect x="13.3" y="4" width="4.2" height="12" rx="1" />
+    </svg>
+  );
+}
+
+export function IconShieldCheck(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M10 2.5L16.5 5.2V9.8C16.5 13.8 13.7 16.7 10 17.8C6.3 16.7 3.5 13.8 3.5 9.8V5.2L10 2.5Z" />
+      <path d="M7.2 10.1L9.2 12.1L13.1 8.1" />
+    </svg>
+  );
+}

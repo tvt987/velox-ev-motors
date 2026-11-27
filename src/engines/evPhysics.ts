@@ -333,18 +333,28 @@ export function computeFiveYearTco(evPriceVnd: number, input: TcoInput): TcoResu
 }
 
 /**
- * Standard Bank Auto-Loan Amortization (PMT formula).
+ * Standard Bank Auto-Loan Amortization (PMT formula) with optional Trade-In credit deduction.
  */
 export function computeAutoLoan(input: AutoLoanInput): AutoLoanResult {
   const clampedDownPct = Math.max(0, Math.min(90, input.downPaymentPct));
   const termMonths = Math.max(6, Math.round(input.termMonths));
   const aprPct = Math.max(0, input.annualInterestRatePct);
 
-  const downPaymentVnd = Math.round(input.vehiclePriceVnd * (clampedDownPct / 100));
-  const principalVnd = Math.max(0, input.vehiclePriceVnd - downPaymentVnd);
+  const grossVehiclePriceVnd = Math.max(0, Math.round(input.vehiclePriceVnd));
+  const tradeInCreditVnd = Math.max(
+    0,
+    Math.min(grossVehiclePriceVnd, Math.round(input.tradeInCreditVnd ?? 0)),
+  );
+  const netVehiclePriceVnd = Math.max(0, grossVehiclePriceVnd - tradeInCreditVnd);
+
+  const downPaymentVnd = Math.round(netVehiclePriceVnd * (clampedDownPct / 100));
+  const principalVnd = Math.max(0, netVehiclePriceVnd - downPaymentVnd);
 
   if (principalVnd === 0) {
     return {
+      grossVehiclePriceVnd,
+      tradeInCreditVnd,
+      netVehiclePriceVnd,
       downPaymentVnd,
       principalVnd: 0,
       monthlyPaymentVnd: 0,
@@ -369,6 +379,9 @@ export function computeAutoLoan(input: AutoLoanInput): AutoLoanResult {
   const totalPayableVnd = downPaymentVnd + totalFinancedOutflow;
 
   return {
+    grossVehiclePriceVnd,
+    tradeInCreditVnd,
+    netVehiclePriceVnd,
     downPaymentVnd,
     principalVnd,
     monthlyPaymentVnd,
