@@ -1,13 +1,15 @@
 openapi: 3.1.0
 info:
   title: Velox EV Motors Dealership & Telemetry API
-  version: 4.0.0
-  summary: Deterministic 800V EV pricing, 5-year Vietnam TCO/PMT, idempotent test-drive slot locking, and circuit track telemetry.
+  version: 5.0.0
+  summary: Deterministic 800V EV pricing, Corporate CIT 20% Tax-Shield TCO, idempotent test-drive slot locking, circuit physics, and head-to-head ghost telemetry.
   description: >
-    Clean Architecture .NET 10 Minimal API powering the Velox EV Motors v4.0 flagship showroom monorepo.
-    Provides server-verified vehicle configuration quotes, bank auto-loan amortization, double-booking-safe
-    test-drive reservations enforced via Idempotency-Key + Optimistic Concurrency version tokens, and
-    sector-by-sector 800V circuit physics telemetry.
+    Clean Architecture .NET 10 Minimal API powering the Velox EV Motors v5.0 ultra-flagship showroom monorepo.
+    Provides server-verified vehicle configuration quotes (including Forged Satin Carbon Aero Kit & Track-Mesh
+    10-Spoke Forged Mag wheel architecture), Cash vs 5-Year Lease vs Corporate CIT 20% Depreciation Tax-Shield
+    modeling against a 9.8B VND luxury ICE benchmark, double-booking-safe test-drive reservations enforced via
+    Idempotency-Key + Optimistic Concurrency version tokens, and 12-sector head-to-head ghost telemetry vs
+    Porsche Taycan Turbo GT and Rimac Nevera.
   contact:
     name: Truong Van Tinh (TVT Studio)
     email: tinhkun102@gmail.com
@@ -21,11 +23,13 @@ tags:
   - name: Operations
     description: Service liveness and runtime diagnostics
   - name: Configurator
-    description: Deterministic vehicle specification pricing, 5-year TCO, and auto-loan PMT
+    description: Deterministic vehicle specification pricing, Aero Kit / Wheel Style deltas, 5-year TCO, and auto-loan PMT
   - name: Showroom
     description: Idempotent, double-booking-safe showroom test-drive slot reservation
   - name: Telemetry
-    description: 800V circuit physics, thermal battery derating, and regenerative braking simulator
+    description: 800V circuit physics, thermal battery derating, regenerative braking, and 12-sector head-to-head ghost telemetry
+  - name: Finance
+    description: Corporate Fleet Tax-Shield & Ownership TCO Comparator (Cash vs 5-Year Lease vs Corporate CIT 20% Depreciation)
 paths:
   /health:
     get:
@@ -200,6 +204,75 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/telemetry/ghost-compare:
+    post:
+      tags: [Telemetry]
+      operationId: compareGhostTelemetry
+      summary: Compute deterministic 12-sector head-to-head ghost telemetry overlay (Velox Apex-R vs Porsche Taycan Turbo GT / Rimac Nevera)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GhostCompareRequest"
+            example:
+              circuitId: nurburgring
+              competitorId: taycan-turbo-gt
+              modelId: gt9
+              rimSize: 21
+              aeroPackageId: forged-carbon
+              wheelStyleId: track-mesh
+              tireCompoundId: cup-2r
+              autonomousFsd: false
+      responses:
+        "200":
+          description: 12-sector ghost telemetry comparison computed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GhostCompareResponse"
+        "400":
+          description: Invalid circuit, competitor, tire compound, or vehicle spec
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/finance/tco-shield:
+    post:
+      tags: [Finance]
+      operationId: computeCorporateTaxShield
+      summary: Compute Cash vs 5-Year Lease vs Corporate CIT 20% Depreciation Tax-Shield TCO against 9.8B VND luxury ICE benchmark
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorporateTaxShieldRequest"
+            example:
+              modelId: gt9
+              vehiclePriceOverrideVnd: 2795000000
+              fleetSize: 5
+              iceReferencePriceVnd: 9800000000
+              annualKm: 20000
+              electricityVndPerKwh: 3200
+              petrolVndPerLiter: 23500
+              evEnergyKwhPer100Km: 18.5
+              applyVnEvTaxExemption: true
+              registrationTaxRatePct: 10
+              corporateCitRatePct: 20
+      responses:
+        "200":
+          description: Corporate ownership & tax-shield TCO matrix computed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorporateTaxShieldResponse"
+        "400":
+          description: Invalid fleet size, CIT rate, or model parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
 components:
   schemas:
     HealthResponse:
@@ -214,7 +287,7 @@ components:
           example: velox-dealership-api
         version:
           type: string
-          example: 4.0.0
+          example: 5.0.0
         runtime:
           type: string
           example: 10.0.12
@@ -242,6 +315,14 @@ components:
           enum: [weavetek, nappa, chalk]
         autonomousFsd:
           type: boolean
+        aeroPackageId:
+          type: string
+          enum: [gt-standard, forged-carbon]
+          default: gt-standard
+        wheelStyleId:
+          type: string
+          enum: [aero-blade, track-mesh]
+          default: aero-blade
         tco:
           $ref: "#/components/schemas/TcoOptionsRequest"
         loan:
@@ -371,6 +452,8 @@ components:
         loan:
           $ref: "#/components/schemas/AutoLoanSummaryResponse"
         quotedAtUtc: { type: string, format: date-time }
+        aeroPackageName: { type: string, example: Forged Satin Carbon Aero Kit }
+        wheelStyleName: { type: string, example: Track-Mesh 10-Spoke Forged Mag }
     ReserveTestDriveRequest:
       type: object
       required: [showroomId, date, timeSlot, customerName, customerEmail, customerPhone, modelId, buildCode]
@@ -529,3 +612,190 @@ components:
         detail: { type: string }
         errorCode: { type: string }
         currentVersionToken: { type: integer, format: int64 }
+    GhostCompareRequest:
+      type: object
+      properties:
+        circuitId:
+          type: string
+          enum: [nurburgring, laguna-seca, suzuka-gp]
+          default: nurburgring
+        competitorId:
+          type: string
+          enum: [taycan-turbo-gt, rimac-nevera]
+          default: taycan-turbo-gt
+        modelId:
+          type: string
+          enum: [gt9, crossx, urbans]
+          default: gt9
+        rimSize:
+          type: integer
+          enum: [19, 20, 21]
+          default: 21
+        aeroPackageId:
+          type: string
+          enum: [gt-standard, forged-carbon]
+          default: forged-carbon
+        wheelStyleId:
+          type: string
+          enum: [aero-blade, track-mesh]
+          default: track-mesh
+        tireCompoundId:
+          type: string
+          enum: [cup-2r, trofeo-rs]
+          default: cup-2r
+        autonomousFsd:
+          type: boolean
+          default: false
+    GhostSectorSplitResponse:
+      type: object
+      properties:
+        sector: { type: integer }
+        sectorName: { type: string }
+        sectorLengthKm: { type: number }
+        cumulativeDistanceKm: { type: number }
+        distancePct: { type: number }
+        veloxSpeedKmh: { type: number }
+        rivalSpeedKmh: { type: number }
+        veloxApexG: { type: number }
+        rivalApexG: { type: number }
+        brakingZoneIntensityPct: { type: integer }
+        brakingZoneG: { type: number }
+        veloxRegenKwh: { type: number }
+        rivalRegenKwh: { type: number }
+        veloxSectorTimeSec: { type: number }
+        rivalSectorTimeSec: { type: number }
+        sectorDeltaSec: { type: number }
+        cumulativeDeltaSec: { type: number }
+    GhostCompareResponse:
+      type: object
+      required:
+        - circuitId
+        - competitorId
+        - tireCompoundId
+        - veloxLapTimeSec
+        - rivalLapTimeSec
+        - finalDeltaSec
+        - winner
+        - sectors
+      properties:
+        circuitId: { type: string }
+        circuitCode: { type: string }
+        circuitName: { type: string }
+        circuitLengthKm: { type: number }
+        competitorId: { type: string }
+        competitorName: { type: string }
+        tireCompoundId: { type: string }
+        tireCompoundName: { type: string }
+        veloxLabel: { type: string }
+        aeroPackageName: { type: string }
+        wheelStyleName: { type: string }
+        veloxLapTimeSec: { type: number }
+        veloxLapTimeFormatted: { type: string }
+        rivalLapTimeSec: { type: number }
+        rivalLapTimeFormatted: { type: string }
+        finalDeltaSec: { type: number }
+        finalDeltaFormatted: { type: string }
+        winner: { type: string, enum: [velox, rival, tie] }
+        veloxTopSpeedKmh: { type: integer }
+        rivalTopSpeedKmh: { type: integer }
+        veloxPeakApexG: { type: number }
+        rivalPeakApexG: { type: number }
+        veloxTotalRegenKwh: { type: number }
+        rivalTotalRegenKwh: { type: number }
+        veloxSectorsWon: { type: integer }
+        rivalSectorsWon: { type: integer }
+        sectors:
+          type: array
+          items:
+            $ref: "#/components/schemas/GhostSectorSplitResponse"
+    CorporateTaxShieldRequest:
+      type: object
+      properties:
+        modelId:
+          type: string
+          enum: [gt9, crossx, urbans]
+          default: gt9
+        vehiclePriceOverrideVnd:
+          type: ["integer", "null"]
+          format: int64
+        fleetSize:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 1
+        iceReferencePriceVnd:
+          type: integer
+          format: int64
+          default: 9800000000
+        annualKm:
+          type: integer
+          default: 20000
+        electricityVndPerKwh:
+          type: number
+          default: 3200
+        petrolVndPerLiter:
+          type: number
+          default: 23500
+        evEnergyKwhPer100Km:
+          type: number
+          default: 18.5
+        applyVnEvTaxExemption:
+          type: boolean
+          default: true
+        registrationTaxRatePct:
+          type: number
+          default: 10.0
+        corporateCitRatePct:
+          type: number
+          minimum: 0
+          maximum: 35
+          default: 20.0
+    OwnershipStructureBreakdownResponse:
+      type: object
+      properties:
+        structureId: { type: string, enum: [cash, lease-5yr, corporate-cit] }
+        upfrontCashOutflowVnd: { type: integer, format: int64 }
+        fiveYearGrossOutflowVnd: { type: integer, format: int64 }
+        vnEvRegFeeSavedVnd: { type: integer, format: int64 }
+        citDepreciationTaxShieldVnd: { type: integer, format: int64 }
+        citOperatingTaxShieldVnd: { type: integer, format: int64 }
+        totalCitTaxShieldVnd: { type: integer, format: int64 }
+        estimatedResidualValue5YrVnd: { type: integer, format: int64 }
+        fiveYearNetEffectiveCostVnd: { type: integer, format: int64 }
+        monthlyNetCashflowVnd: { type: integer, format: int64 }
+        savingsVsIceBenchmarkVnd: { type: integer, format: int64 }
+    CorporateTaxShieldResponse:
+      type: object
+      required:
+        - modelId
+        - fleetSize
+        - vnEvRegFeeAdvantageVnd
+        - cashOption
+        - leaseOption
+        - corporateCitOption
+        - recommendedStructure
+      properties:
+        modelId: { type: string }
+        modelName: { type: string }
+        fleetSize: { type: integer }
+        volumeDiscountPct: { type: number }
+        unitMsrpVnd: { type: integer, format: int64 }
+        discountedUnitPriceVnd: { type: integer, format: int64 }
+        iceReferenceName: { type: string }
+        iceReferenceUnitPriceVnd: { type: integer, format: int64 }
+        iceTotalGross5YrVnd: { type: integer, format: int64 }
+        iceRegistrationFee5YrVnd: { type: integer, format: int64 }
+        iceNetEffectiveCost5YrVnd: { type: integer, format: int64 }
+        iceMonthlyNetCashflowVnd: { type: integer, format: int64 }
+        evRegistrationFeeVnd: { type: integer, format: int64 }
+        vnEvRegFeeAdvantageVnd: { type: integer, format: int64 }
+        annualCorporateDepreciationVnd: { type: integer, format: int64 }
+        cashOption:
+          $ref: "#/components/schemas/OwnershipStructureBreakdownResponse"
+        leaseOption:
+          $ref: "#/components/schemas/OwnershipStructureBreakdownResponse"
+        corporateCitOption:
+          $ref: "#/components/schemas/OwnershipStructureBreakdownResponse"
+        recommendedStructure:
+          type: string
+          enum: [cash, lease-5yr, corporate-cit]

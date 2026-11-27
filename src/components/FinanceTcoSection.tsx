@@ -5,6 +5,8 @@ import type {
   AutoLoanInput,
   AutoLoanResult,
   ComputedBuildSpec,
+  CorporateTaxShieldInput,
+  CorporateTaxShieldResult,
   Currency,
   FleetLeasingInput,
   FleetLeasingResult,
@@ -15,7 +17,7 @@ import type {
   TradeInInput,
   TradeInValuationResult,
 } from '../types/velox';
-import { IconBolt, IconCheck, IconDownload, IconFleet, IconTradeIn } from './Icons';
+import { IconBolt, IconCheck, IconDownload, IconFleet, IconTaxShield, IconTradeIn } from './Icons';
 
 interface FinanceTcoSectionProps {
   spec: ComputedBuildSpec;
@@ -27,6 +29,8 @@ interface FinanceTcoSectionProps {
   loan: AutoLoanResult;
   fleetInput: FleetLeasingInput;
   fleet: FleetLeasingResult;
+  taxShieldInput: CorporateTaxShieldInput;
+  taxShield: CorporateTaxShieldResult;
   lang: Language;
   currency: Currency;
   t: TranslationDict;
@@ -34,12 +38,15 @@ interface FinanceTcoSectionProps {
   onUpdateTradeInInput: (patch: Partial<TradeInInput>) => void;
   onUpdateLoanInput: (patch: Partial<AutoLoanInput>) => void;
   onUpdateFleetInput: (patch: Partial<FleetLeasingInput>) => void;
+  onUpdateTaxShieldInput: (patch: Partial<CorporateTaxShieldInput>) => void;
   onExportQuoteJson: () => void;
   onExportFleetCsv: () => void;
 }
 
 const LOAN_TERMS = [24, 36, 48, 60, 84] as const;
 const LEASE_TERMS: Array<FleetLeasingInput['leaseTermMonths']> = [24, 36, 48, 60];
+const CIT_RATES = [15, 20, 25] as const;
+const TAX_FLEET_PRESETS = [1, 3, 5, 10] as const;
 
 export function FinanceTcoSection({
   spec,
@@ -51,6 +58,8 @@ export function FinanceTcoSection({
   loan,
   fleetInput,
   fleet,
+  taxShieldInput,
+  taxShield,
   lang,
   currency,
   t,
@@ -58,6 +67,7 @@ export function FinanceTcoSection({
   onUpdateTradeInInput,
   onUpdateLoanInput,
   onUpdateFleetInput,
+  onUpdateTaxShieldInput,
   onExportQuoteJson,
   onExportFleetCsv,
 }: FinanceTcoSectionProps) {
@@ -937,6 +947,281 @@ export function FinanceTcoSection({
                   )}
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* v5.0 Corporate Fleet Tax-Shield & Ownership TCO Comparator (Cash vs 5-Yr Lease vs Corporate CIT 20%) */}
+        <div
+          id="corporate-tax-shield"
+          data-testid="corporate-tax-shield-panel"
+          className="mt-6 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 sm:p-6"
+        >
+          <div className="mb-5 flex flex-col gap-3 border-b border-[var(--border)] pb-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <div className="mb-1 inline-flex items-center gap-2 font-mono-tech text-[11px] font-semibold tracking-[0.16em] text-cyan-400 uppercase">
+                <IconTaxShield className="h-3.5 w-3.5" />
+                {t.taxShield.eyebrow}
+              </div>
+              <h3 className="font-display text-lg font-bold text-[var(--ink)] sm:text-xl">
+                {t.taxShield.title}
+              </h3>
+              <p className="mt-1 max-w-3xl text-xs text-[var(--ink-secondary)]">
+                {t.taxShield.subtitle}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Quick Fleet Size Preset Sync */}
+              <div>
+                <div className="mb-1 font-mono-tech text-[9px] text-[var(--muted)] uppercase">
+                  {t.fleet.fleetSizeLabel}
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
+                  {TAX_FLEET_PRESETS.map((qty) => {
+                    const active = taxShield.fleetSize === qty;
+                    return (
+                      <button
+                        key={qty}
+                        type="button"
+                        data-testid={`tax-shield-qty-${qty}`}
+                        aria-pressed={active}
+                        onClick={() => onUpdateFleetInput({ fleetSize: qty })}
+                        className={`rounded px-2 py-1 font-mono-tech text-[11px] font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--cobalt)] text-white'
+                            : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {qty}x
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Corporate CIT Rate Toggle (15% / 20% VN Standard / 25%) */}
+              <div>
+                <div className="mb-1 font-mono-tech text-[9px] text-[var(--muted)] uppercase">
+                  {t.taxShield.citRateLabel}
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
+                  {CIT_RATES.map((rate) => {
+                    const active = taxShieldInput.corporateCitRatePct === rate;
+                    return (
+                      <button
+                        key={rate}
+                        type="button"
+                        data-testid={`tax-shield-cit-${rate}`}
+                        aria-pressed={active}
+                        onClick={() => onUpdateTaxShieldInput({ corporateCitRatePct: rate })}
+                        className={`rounded px-2.5 py-1 font-mono-tech text-[11px] font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--lime)] text-[#090b0f]'
+                            : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        CIT {rate}%
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Benchmark Banner vs 9.8B VND Porsche Panamera */}
+          <div className="mb-5 grid grid-cols-1 gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4 sm:grid-cols-3">
+            <div>
+              <div className="font-mono-tech text-[10px] text-[var(--muted)] uppercase">
+                {t.taxShield.iceBenchmarkLabel}
+              </div>
+              <div className="mt-0.5 font-display text-sm font-bold text-[var(--ink)]">
+                {taxShield.iceReferenceName}
+              </div>
+              <div className="font-mono-tech text-[10px] text-[var(--muted)]">
+                {t.taxShield.iceBenchmarkTag}
+              </div>
+            </div>
+            <div>
+              <div className="font-mono-tech text-[10px] text-[var(--muted)] uppercase">
+                {t.taxShield.vnRegFeeSaved} ({taxShield.fleetSize}x)
+              </div>
+              <div
+                data-testid="tax-shield-reg-advantage"
+                className="mt-0.5 font-mono-tech text-lg font-bold text-cyan-400"
+              >
+                {formatCurrency(taxShield.vnEvRegFeeAdvantageVnd, currency)}
+              </div>
+              <div className="font-mono-tech text-[10px] text-[var(--muted)]">
+                0% EV vs {formatCurrency(taxShield.iceRegistrationFee5YrVnd, currency, true)} ICE Tax
+              </div>
+            </div>
+            <div>
+              <div className="font-mono-tech text-[10px] text-[var(--muted)] uppercase">
+                {t.taxShield.annualDepreciation} ({taxShield.fleetSize}x)
+              </div>
+              <div className="mt-0.5 font-mono-tech text-lg font-bold text-[var(--lime)]">
+                {formatCurrency(taxShield.annualCorporateDepreciationVnd, currency, true)}/yr
+              </div>
+              <div className="font-mono-tech text-[10px] text-[var(--muted)]">
+                5-Yr Straight-Line • CIT {taxShieldInput.corporateCitRatePct}% Shield
+              </div>
+            </div>
+          </div>
+
+          {/* 3 Side-by-Side Ownership Structure Cards: Cash vs 5-Yr Lease vs Corporate CIT 20% */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {[
+              {
+                opt: taxShield.cashOption,
+                title: t.taxShield.cashTitle,
+                sub: t.taxShield.cashSub,
+                netTestId: 'tax-shield-net-cash',
+              },
+              {
+                opt: taxShield.leaseOption,
+                title: t.taxShield.leaseTitle,
+                sub: t.taxShield.leaseSub,
+                netTestId: 'tax-shield-net-lease',
+              },
+              {
+                opt: taxShield.corporateCitOption,
+                title: t.taxShield.citTitle,
+                sub: t.taxShield.citSub,
+                netTestId: 'tax-shield-net-cit',
+              },
+            ].map(({ opt, title, sub, netTestId }) => {
+              const isBest = taxShield.recommendedStructure === opt.structureId;
+              return (
+                <div
+                  key={opt.structureId}
+                  data-testid={`tax-shield-card-${opt.structureId}`}
+                  className={`flex flex-col justify-between rounded-xl border p-4 sm:p-5 ${
+                    isBest
+                      ? 'border-[var(--lime)] bg-[var(--lime-soft)]/50 shadow-sm'
+                      : 'border-[var(--border)] bg-[var(--surface-elevated)]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="font-display text-base font-bold text-[var(--ink)]">
+                          {title}
+                        </h4>
+                        <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">{sub}</p>
+                      </div>
+                      {isBest && (
+                        <span className="shrink-0 rounded bg-[var(--lime)] px-2 py-0.5 font-mono-tech text-[9px] font-bold text-[#090b0f] uppercase">
+                          {t.taxShield.recommendedBadge}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
+                      <div className="font-mono-tech text-[10px] text-[var(--muted)] uppercase">
+                        {t.taxShield.netEffective5Yr}
+                      </div>
+                      <div
+                        data-testid={netTestId}
+                        className={`mt-1 font-mono-tech text-xl font-bold sm:text-2xl ${
+                          isBest ? 'text-[var(--lime)]' : 'text-[var(--ink)]'
+                        }`}
+                      >
+                        {formatCurrency(opt.fiveYearNetEffectiveCostVnd, currency)}
+                      </div>
+                      <div className="mt-1 font-mono-tech text-xs text-cyan-400">
+                        {t.taxShield.monthlyCashflow}:{' '}
+                        <strong>{formatCurrency(opt.monthlyNetCashflowVnd, currency)}/mo</strong>
+                      </div>
+                    </div>
+
+                    <dl className="mt-3.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <dt className="text-[var(--muted)]">{t.taxShield.upfrontOutflow}</dt>
+                        <dd className="font-mono-tech font-semibold text-[var(--ink)]">
+                          {formatCurrency(opt.upfrontCashOutflowVnd, currency, true)}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <dt className="text-[var(--muted)]">{t.taxShield.citShieldSaved}</dt>
+                        <dd
+                          data-testid={
+                            opt.structureId === 'corporate-cit' ? 'tax-shield-cit-saved' : undefined
+                          }
+                          className={`font-mono-tech font-bold ${
+                            opt.totalCitTaxShieldVnd > 0
+                              ? 'text-[var(--lime)]'
+                              : 'text-[var(--muted)]'
+                          }`}
+                        >
+                          {opt.totalCitTaxShieldVnd > 0
+                            ? `-${formatCurrency(opt.totalCitTaxShieldVnd, currency, true)}`
+                            : formatCurrency(0, currency)}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-[var(--border)] pt-2">
+                        <dt className="font-semibold text-[var(--ink-secondary)]">
+                          {t.taxShield.savingsVsIce}
+                        </dt>
+                        <dd className="font-mono-tech font-bold text-emerald-400">
+                          +{formatCurrency(opt.savingsVsIceBenchmarkVnd, currency, true)}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Visual 5-Year Net Effective Cost Bar Chart (vs 9.8B Porsche Panamera) */}
+          <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+            <div className="mb-3 font-mono-tech text-[11px] font-semibold text-[var(--ink)]">
+              {t.taxShield.comparisonChartTitle}
+            </div>
+            <div className="space-y-2.5">
+              {[
+                {
+                  label: t.taxShield.citTitle,
+                  val: taxShield.corporateCitOption.fiveYearNetEffectiveCostVnd,
+                  barClass: 'bg-[var(--lime)]',
+                },
+                {
+                  label: t.taxShield.cashTitle,
+                  val: taxShield.cashOption.fiveYearNetEffectiveCostVnd,
+                  barClass: 'bg-cyan-400',
+                },
+                {
+                  label: t.taxShield.leaseTitle,
+                  val: taxShield.leaseOption.fiveYearNetEffectiveCostVnd,
+                  barClass: 'bg-[var(--cobalt-bright)]',
+                },
+                {
+                  label: `${taxShield.iceReferenceName} (${taxShield.fleetSize}x)`,
+                  val: taxShield.iceNetEffectiveCost5YrVnd,
+                  barClass: 'bg-[var(--muted)]',
+                },
+              ].map((row) => {
+                const maxBar = Math.max(1, taxShield.iceNetEffectiveCost5YrVnd);
+                const widthPct = Math.max(8, Math.min(100, Math.round((row.val / maxBar) * 100)));
+                return (
+                  <div key={row.label} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[var(--ink-secondary)]">{row.label}</span>
+                      <span className="font-mono-tech font-bold text-[var(--ink)]">
+                        {formatCurrency(row.val, currency)}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface)]">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

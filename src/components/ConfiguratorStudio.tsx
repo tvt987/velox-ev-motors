@@ -1,12 +1,14 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import type { TranslationDict } from '../data/i18n';
 import {
+  AERO_PACKAGE_LIST,
   AUTONOMOUS_FSD_PRICE_VND,
   CALIPER_LIST,
   EV_MODEL_LIST,
   INTERIOR_OPTIONS,
   PAINT_LIST,
   RIM_LIST,
+  WHEEL_STYLE_LIST,
 } from '../data/veloxCatalog';
 import { formatCurrency } from '../engines/evPhysics';
 import { computeAeroTelemetry } from '../engines/launchControl';
@@ -28,6 +30,7 @@ import {
   IconAeroWind,
   IconBookmark,
   IconBrakeCaliper,
+  IconCarbonAero,
   IconChassis,
   IconCheck,
   IconCube3D,
@@ -344,14 +347,16 @@ export function ConfiguratorStudio({
 
                 {/* Top-left Coordinate & Spec Watermark */}
                 <div
+                  data-testid="stage-spec-watermark"
                   className={`pointer-events-none absolute top-3 left-3.5 hidden font-mono-tech text-[10px] tracking-[0.14em] uppercase sm:block ${
                     viewMode === '3d' && lightingEnv === 'alpine'
                       ? 'text-slate-600'
                       : 'text-[var(--muted)]'
                   }`}
                 >
-                  {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} • {spec.rim.size}&quot; •{' '}
-                  {lang === 'vi' ? spec.caliper.nameVi : spec.caliper.nameEn}
+                  {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} •{' '}
+                  {lang === 'vi' ? spec.aeroPackage.nameVi : spec.aeroPackage.nameEn} •{' '}
+                  {lang === 'vi' ? spec.wheelStyle.nameVi : spec.wheelStyle.nameEn}
                 </div>
 
                 {/* Live X-Ray & Wind-Tunnel Aero Telemetry HUD Badges */}
@@ -773,7 +778,55 @@ export function ConfiguratorStudio({
                   </div>
                 </div>
 
-                {/* 03 / Forged Aero Wheels */}
+                {/* 03 / Aerodynamics Package Selector (Grand Touring Standard vs Forged Satin Carbon Aero Kit) */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                      <IconCarbonAero className="h-3.5 w-3.5 text-[var(--lime)]" />
+                      {t.configurator.aeroPackage}
+                    </span>
+                    <span className="font-mono-tech text-[11px] text-[var(--ink-secondary)]">
+                      {spec.aeroPackage.priceDeltaVnd === 0
+                        ? t.configurator.included
+                        : `+${formatCurrency(spec.aeroPackage.priceDeltaVnd, currency, true)}`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {AERO_PACKAGE_LIST.map((aero) => {
+                      const active = spec.aeroPackage.id === aero.id;
+                      return (
+                        <button
+                          key={aero.id}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`aero-option-${aero.id}`}
+                          onClick={() => onUpdateConfig({ aeroPackageId: aero.id })}
+                          className={`flex w-full items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-left transition-all cursor-pointer ${
+                            active
+                              ? 'border-[var(--lime)] bg-[var(--lime-soft)]'
+                              : 'border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-[var(--ink)]">
+                              {lang === 'vi' ? aero.nameVi : aero.nameEn}
+                            </div>
+                            <div className="truncate font-mono-tech text-[10px] text-[var(--muted)]">
+                              {lang === 'vi' ? aero.specVi : aero.specEn}
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-mono-tech text-[11px] font-semibold text-[var(--ink-secondary)]">
+                            {aero.priceDeltaVnd === 0
+                              ? t.configurator.included
+                              : `+${formatCurrency(aero.priceDeltaVnd, currency, true)}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 04 / Forged Wheel Diameter */}
                 <div>
                   <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
                     {t.configurator.forgedWheels}
@@ -819,6 +872,48 @@ export function ConfiguratorStudio({
                               ? t.configurator.included
                               : `+${formatCurrency(rim.priceDeltaVnd, currency, true)}`}
                           </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 05 / Forged Wheel Style Architecture (Aero-Blade 21" vs Track-Mesh 10-Spoke Forged Mag) */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                      {t.configurator.wheelStyle}
+                    </span>
+                    <span className="font-mono-tech text-[11px] text-[var(--ink-secondary)]">
+                      {spec.wheelStyle.priceDeltaVnd === 0
+                        ? t.configurator.included
+                        : `+${formatCurrency(spec.wheelStyle.priceDeltaVnd, currency, true)}`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {WHEEL_STYLE_LIST.map((style) => {
+                      const active = spec.wheelStyle.id === style.id;
+                      return (
+                        <button
+                          key={style.id}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`wheel-style-${style.id}`}
+                          onClick={() => onUpdateConfig({ wheelStyleId: style.id })}
+                          className={`rounded-lg border px-3 py-2 text-left transition-all cursor-pointer ${
+                            active
+                              ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)]'
+                              : 'border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div className="truncate text-xs font-bold text-[var(--ink)]">
+                            {lang === 'vi' ? style.nameVi : style.nameEn}
+                          </div>
+                          <div className="mt-0.5 truncate font-mono-tech text-[9px] text-[var(--muted)]">
+                            {style.weightDeltaKg < 0
+                              ? `${style.weightDeltaKg} kg • +${formatCurrency(style.priceDeltaVnd, currency, true)}`
+                              : t.configurator.included}
+                          </div>
                         </button>
                       );
                     })}

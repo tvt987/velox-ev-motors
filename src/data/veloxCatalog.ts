@@ -1,4 +1,6 @@
 import type {
+  AeroPackageId,
+  AeroPackageOption,
   BuildConfig,
   CaliperId,
   CaliperOption,
@@ -10,6 +12,8 @@ import type {
   RimOption,
   RimSize,
   ShowroomLocation,
+  WheelStyleId,
+  WheelStyleOption,
 } from '../types/velox';
 
 export const VND_PER_USD = 25_400;
@@ -258,6 +262,74 @@ export const RIM_OPTIONS: Record<RimSize, RimOption> = {
 
 export const RIM_LIST: RimOption[] = [RIM_OPTIONS[19], RIM_OPTIONS[20], RIM_OPTIONS[21]];
 
+export const AERO_PACKAGE_OPTIONS: Record<AeroPackageId, AeroPackageOption> = {
+  'gt-standard': {
+    id: 'gt-standard',
+    nameEn: 'Grand Touring Standard',
+    nameVi: 'Tiêu Chuẩn Grand Touring',
+    specEn: 'Minimalist Low-Drag Sill & Active Rear Wing • Cd 0.19 Baseline',
+    specVi: 'Thân vỏ khí động cản gió thấp • Chuẩn Cd 0.19 nguyên bản',
+    priceDeltaVnd: 0,
+    wltpRangeDeltaKm: 0,
+    zeroToHundredDeltaSec: 0,
+    aeroCdDelta: 0,
+    downforceClBonus: 0,
+    weightDeltaKg: 0,
+  },
+  'forged-carbon': {
+    id: 'forged-carbon',
+    nameEn: 'Forged Satin Carbon Aero Kit',
+    nameVi: 'Gói Khí Động Forged Satin Carbon',
+    specEn: 'Enlarged Front Splitter, Dive Canards, Side Aero Blades & 8-Fin Rear Diffuser (+38% DF)',
+    specVi: 'Cánh chia gió trước mở rộng, vây hông khí động & bộ khuếch tán 8 nan (+38% lực ép)',
+    priceDeltaVnd: 125_000_000,
+    wltpRangeDeltaKm: -10,
+    zeroToHundredDeltaSec: -0.04,
+    aeroCdDelta: 0.008,
+    downforceClBonus: 0.16,
+    weightDeltaKg: -14,
+  },
+};
+
+export const AERO_PACKAGE_LIST: AeroPackageOption[] = [
+  AERO_PACKAGE_OPTIONS['gt-standard'],
+  AERO_PACKAGE_OPTIONS['forged-carbon'],
+];
+
+export const WHEEL_STYLE_OPTIONS: Record<WheelStyleId, WheelStyleOption> = {
+  'aero-blade': {
+    id: 'aero-blade',
+    nameEn: 'Aero-Blade 21"',
+    nameVi: 'Mâm Khí Động Aero-Blade 21"',
+    specEn: 'Directional Machined Turbine Blades • Low-Turbulence Shroud Ring',
+    specVi: 'Cánh turbine phay CNC định hướng • Vòng giảm nhiễu động khí',
+    priceDeltaVnd: 0,
+    wltpRangeDeltaKm: 0,
+    zeroToHundredDeltaSec: 0,
+    aeroCdDelta: 0,
+    weightDeltaKg: 0,
+    gripMultiplier: 1.0,
+  },
+  'track-mesh': {
+    id: 'track-mesh',
+    nameEn: 'Track-Mesh 10-Spoke Forged Mag',
+    nameVi: 'Mâm Magie Đúc 10 Chấu Track-Mesh',
+    specEn: 'Ultra-Light Forged Magnesium Y-Mesh • Center-Lock Titanium Nut (-12 kg Unsprung)',
+    specVi: 'Magie đúc Y-Mesh siêu nhẹ • Khóa tâm Titan (-12 kg khối lượng không treo)',
+    priceDeltaVnd: 68_000_000,
+    wltpRangeDeltaKm: -6,
+    zeroToHundredDeltaSec: -0.03,
+    aeroCdDelta: 0.004,
+    weightDeltaKg: -12,
+    gripMultiplier: 1.028,
+  },
+};
+
+export const WHEEL_STYLE_LIST: WheelStyleOption[] = [
+  WHEEL_STYLE_OPTIONS['aero-blade'],
+  WHEEL_STYLE_OPTIONS['track-mesh'],
+];
+
 export const CALIPER_OPTIONS: Record<CaliperId, CaliperOption> = {
   gold: {
     id: 'gold',
@@ -414,6 +486,8 @@ export const DEFAULT_BUILD_CONFIG: BuildConfig = {
   modelId: 'gt9',
   paintId: 'cobalt',
   rimSize: 20,
+  aeroPackageId: 'gt-standard',
+  wheelStyleId: 'aero-blade',
   caliperId: 'gold',
   interiorId: 'nappa',
   autonomousFsd: true,

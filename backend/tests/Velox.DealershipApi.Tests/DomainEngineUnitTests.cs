@@ -8,6 +8,8 @@ public sealed class DomainEngineUnitTests
 {
     private readonly VehiclePricingEngine _pricing = new();
     private readonly TrackPhysicsEngine _track = new();
+    private readonly GhostTelemetryEngine _ghost = new();
+    private readonly CorporateTaxShieldEngine _taxShield = new();
 
     [Fact]
     public void BuildCodeGenerator_IsDeterministicAndMatchesFrontendFnv1aConvention()
@@ -124,5 +126,64 @@ public sealed class DomainEngineUnitTests
         Assert.Equal(2L, locker.GetSlotVersion("hcmc", "2026-12-22", "10:30"));
         Assert.Equal(20_000_000L, res1.Reservation!.DepositAmountVnd);
         Assert.Equal(0L, res2.Reservation!.DepositAmountVnd);
+    }
+
+    [Fact]
+    public void GhostTelemetryEngine_FormatTimeDeltaHandlesLeadingTrailingAndZeroSplits()
+    {
+        Assert.Equal("-1.84s", GhostTelemetryEngine.FormatTimeDelta(-1.844));
+        Assert.Equal("+0.92s", GhostTelemetryEngine.FormatTimeDelta(0.921));
+        Assert.Equal("0.00s", GhostTelemetryEngine.FormatTimeDelta(0.002));
+        Assert.Equal("0.00s", GhostTelemetryEngine.FormatTimeDelta(-0.002));
+    }
+
+    [Fact]
+    public void GhostTelemetryEngine_ForgedCarbonAeroAndCup2RProduceStrongerApexGThanStandardGt()
+    {
+        var (apex, err1) = _ghost.Compare(new GhostCompareRequest(
+            CircuitId: "laguna-seca", CompetitorId: "taycan-turbo-gt", ModelId: "gt9", RimSize: 21,
+            AeroPackageId: "forged-carbon", WheelStyleId: "track-mesh", TireCompoundId: "cup-2r"));
+        var (std, err2) = _ghost.Compare(new GhostCompareRequest(
+            CircuitId: "laguna-seca", CompetitorId: "taycan-turbo-gt", ModelId: "gt9", RimSize: 19,
+            AeroPackageId: "gt-standard", WheelStyleId: "aero-blade", TireCompoundId: "trofeo-rs"));
+
+        Assert.Null(err1);
+        Assert.Null(err2);
+        Assert.NotNull(apex);
+        Assert.NotNull(std);
+        Assert.True(apex.VeloxPeakApexG > std.VeloxPeakApexG);
+        Assert.True(apex.VeloxLapTimeSec < std.VeloxLapTimeSec);
+    }
+
+    [Fact]
+    public void CorporateTaxShieldEngine_ZeroEvRegFeeToggleAccuratelyImpactsUpfrontAndNetCost()
+    {
+        var (exempt, err1) = _taxShield.Compute(new CorporateTaxShieldRequest(
+            ModelId: "gt9", FleetSize: 2, ApplyVnEvTaxExemption: true, RegistrationTaxRatePct: 10.0));
+        var (taxed, err2) = _taxShield.Compute(new CorporateTaxShieldRequest(
+            ModelId: "gt9", FleetSize: 2, ApplyVnEvTaxExemption: false, RegistrationTaxRatePct: 10.0));
+
+        Assert.Null(err1);
+        Assert.Null(err2);
+        Assert.NotNull(exempt);
+        Assert.NotNull(taxed);
+        Assert.Equal(0L, exempt.EvRegistrationFeeVnd);
+        Assert.True(taxed.EvRegistrationFeeVnd > 400_000_000L);
+        Assert.True(exempt.VnEvRegFeeAdvantageVnd > taxed.VnEvRegFeeAdvantageVnd);
+        Assert.True(exempt.CashOption.FiveYearNetEffectiveCostVnd < taxed.CashOption.FiveYearNetEffectiveCostVnd);
+    }
+
+    [Fact]
+    public void BuildCodeGenerator_RemainsBackwardCompatibleOnDefaultAeroAndChangesOnCarbonAeroKit()
+    {
+        var legacyCode = _pricing.GenerateBuildCode("gt9", "cobalt", 20, "gold", "nappa", true);
+        var defaultExplicit = _pricing.GenerateBuildCode("gt9", "cobalt", 20, "gold", "nappa", true, "gt-standard", "aero-blade");
+        var carbonCode = _pricing.GenerateBuildCode("gt9", "cobalt", 20, "gold", "nappa", true, "forged-carbon", "aero-blade");
+        var meshCode = _pricing.GenerateBuildCode("gt9", "cobalt", 20, "gold", "nappa", true, "gt-standard", "track-mesh");
+
+        Assert.Equal(legacyCode, defaultExplicit);
+        Assert.NotEqual(legacyCode, carbonCode);
+        Assert.NotEqual(legacyCode, meshCode);
+        Assert.NotEqual(carbonCode, meshCode);
     }
 }

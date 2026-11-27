@@ -83,8 +83,10 @@ export function computeAeroTelemetry(
   const wingCdPenalty = wingActive ? 0.008 + (wingAngleDeg / 26) * 0.012 : 0;
   const effectiveCd = Number((spec.effectiveCd + wingCdPenalty).toFixed(3));
 
-  // Downforce coefficient Cl: clean underbody venturi diffuser + active rear wing
-  const baseCl = spec.model.id === 'gt9' ? 0.24 : spec.model.id === 'urbans' ? 0.16 : 0.14;
+  // Downforce coefficient Cl: clean underbody venturi diffuser + aero package kit + active rear wing
+  const baseCl =
+    (spec.model.id === 'gt9' ? 0.24 : spec.model.id === 'urbans' ? 0.16 : 0.14) +
+    spec.aeroPackage.downforceClBonus;
   const wingCl = wingActive ? 0.22 + (wingAngleDeg / 26) * 0.28 : 0;
   const downforceN =
     0.5 * airDensity * (baseCl + wingCl) * spec.model.frontalAreaM2 * speedMs * speedMs;
@@ -155,8 +157,10 @@ export function simulateLaunchControlRun(
   const tireRadiusM = spec.model.id === 'crossx' ? 0.41 : 0.37;
   const gearRatio = spec.model.id === 'gt9' ? 9.85 : spec.model.id === 'crossx' ? 9.6 : 9.1;
 
-  // Rim track compound grip bonus for 20" and 21" forged tires
-  const rimGripBonus = spec.rim.size === 21 ? 1.045 : spec.rim.size === 20 ? 1.02 : 0.985;
+  // Rim & forged wheel style track compound grip bonus
+  const rimGripBonus =
+    (spec.rim.size === 21 ? 1.045 : spec.rim.size === 20 ? 1.02 : 0.985) *
+    spec.wheelStyle.gripMultiplier;
 
   // Dual-motor 800V SiC Launch Overboost (GT-9 reaches 1,280 Nm & 850 kW peak transient in Track mode)
   const overboostPowerRatio =

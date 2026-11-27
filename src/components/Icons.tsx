@@ -326,3 +326,34 @@ export function IconTrackCircuit(props: IconProps) {
     </svg>
   );
 }
+
+export function IconCarbonAero(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M2.5 12.5C5.5 7.5 10.5 5.5 17.5 5.5L15.8 11.2H2.5Z" />
+      <path d="M4.5 14.8H16.5" />
+      <path d="M7.5 11.2V14.8M12.5 11.2V14.8" />
+    </svg>
+  );
+}
+
+export function IconGhostTelemetry(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M2.5 14.5L6.5 9.5L10 11.8L14 5.5L17.5 7.5" />
+      <path d="M2.5 15.8L6.5 12.2L10 13.6L14 8.8L17.5 10.2" strokeDasharray="2.2 2.2" />
+      <circle cx="14" cy="5.5" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconTaxShield(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M10 2.5L16.5 5.2V10.1C16.5 13.9 13.6 16.8 10 17.8C6.4 16.8 3.5 13.9 3.5 10.1V5.2L10 2.5Z" />
+      <path d="M7.2 11.5L12.8 7.5" />
+      <circle cx="7.6" cy="8" r="1" fill="currentColor" />
+      <circle cx="12.4" cy="11.4" r="1" fill="currentColor" />
+    </svg>
+  );
+}

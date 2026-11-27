@@ -1,4 +1,5 @@
 import {
+  AERO_PACKAGE_OPTIONS,
   AUTONOMOUS_FSD_CD_DELTA,
   AUTONOMOUS_FSD_PRICE_VND,
   AUTONOMOUS_FSD_WEIGHT_KG,
@@ -11,6 +12,7 @@ import {
   RIM_OPTIONS,
   VIETNAM_CORRIDORS,
   VND_PER_USD,
+  WHEEL_STYLE_OPTIONS,
 } from '../data/veloxCatalog';
 import type {
   AutoLoanInput,
@@ -36,7 +38,13 @@ const SPECIFIC_GAS_CONSTANT_AIR = 287.05;
 export function generateBuildCode(config: BuildConfig): string {
   const model = EV_MODELS[config.modelId];
   const caliperId = config.caliperId ?? 'obsidian';
-  const raw = `${config.modelId}|${config.paintId}|${config.rimSize}|${caliperId}|${config.interiorId}|${config.autonomousFsd ? 'FSD' : 'STD'}`;
+  const aeroId = config.aeroPackageId ?? 'gt-standard';
+  const wheelStyleId = config.wheelStyleId ?? 'aero-blade';
+  const baseRaw = `${config.modelId}|${config.paintId}|${config.rimSize}|${caliperId}|${config.interiorId}|${config.autonomousFsd ? 'FSD' : 'STD'}`;
+  const raw =
+    aeroId === 'gt-standard' && wheelStyleId === 'aero-blade'
+      ? baseRaw
+      : `${baseRaw}|${aeroId}|${wheelStyleId}`;
   let hash = 2166136261;
   for (let i = 0; i < raw.length; i += 1) {
     hash ^= raw.charCodeAt(i);
@@ -50,6 +58,12 @@ export function computeBuildSpec(config: BuildConfig): ComputedBuildSpec {
   const model = EV_MODELS[config.modelId];
   const paint = PAINT_OPTIONS[config.paintId];
   const rim = RIM_OPTIONS[config.rimSize];
+  const aeroPackage =
+    AERO_PACKAGE_OPTIONS[config.aeroPackageId ?? 'gt-standard'] ??
+    AERO_PACKAGE_OPTIONS['gt-standard'];
+  const wheelStyle =
+    WHEEL_STYLE_OPTIONS[config.wheelStyleId ?? 'aero-blade'] ??
+    WHEEL_STYLE_OPTIONS['aero-blade'];
   const caliper = CALIPER_OPTIONS[config.caliperId ?? 'obsidian'] ?? CALIPER_OPTIONS.obsidian;
   const interior =
     INTERIOR_OPTIONS.find((item) => item.id === config.interiorId) ?? INTERIOR_OPTIONS[0];
@@ -58,6 +72,8 @@ export function computeBuildSpec(config: BuildConfig): ComputedBuildSpec {
   const optionsPriceVnd =
     paint.priceDeltaVnd +
     rim.priceDeltaVnd +
+    aeroPackage.priceDeltaVnd +
+    wheelStyle.priceDeltaVnd +
     caliper.priceDeltaVnd +
     interior.priceDeltaVnd +
     fsdPrice;
@@ -68,17 +84,27 @@ export function computeBuildSpec(config: BuildConfig): ComputedBuildSpec {
     250,
     model.wltpRangeKm +
       rim.wltpRangeDeltaKm +
+      aeroPackage.wltpRangeDeltaKm +
+      wheelStyle.wltpRangeDeltaKm +
       (config.autonomousFsd ? AUTONOMOUS_FSD_WLTP_DELTA_KM : 0),
   );
 
   const zeroToHundredSec = Number(
-    Math.max(2.1, model.zeroToHundredSec + rim.zeroToHundredDeltaSec).toFixed(2),
+    Math.max(
+      2.1,
+      model.zeroToHundredSec +
+        rim.zeroToHundredDeltaSec +
+        aeroPackage.zeroToHundredDeltaSec +
+        wheelStyle.zeroToHundredDeltaSec,
+    ).toFixed(2),
   );
 
   const effectiveCd = Number(
     (
       model.dragCoefficientCd +
       rim.aeroCdDelta +
+      aeroPackage.aeroCdDelta +
+      wheelStyle.aeroCdDelta +
       (config.autonomousFsd ? AUTONOMOUS_FSD_CD_DELTA : 0)
     ).toFixed(3),
   );
@@ -86,6 +112,8 @@ export function computeBuildSpec(config: BuildConfig): ComputedBuildSpec {
   const effectiveWeightKg =
     model.curbWeightKg +
     rim.weightDeltaKg +
+    aeroPackage.weightDeltaKg +
+    wheelStyle.weightDeltaKg +
     (config.autonomousFsd ? AUTONOMOUS_FSD_WEIGHT_KG : 0);
 
   return {
@@ -93,6 +121,8 @@ export function computeBuildSpec(config: BuildConfig): ComputedBuildSpec {
     model,
     paint,
     rim,
+    aeroPackage,
+    wheelStyle,
     caliper,
     interior,
     autonomousFsd: config.autonomousFsd,

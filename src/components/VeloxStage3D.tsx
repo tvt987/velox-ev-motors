@@ -75,6 +75,7 @@ interface AirflowParticleMeta {
   curveIdx: number;
   t: number;
   speedJitter: number;
+  isUnderbodyVenturi: boolean;
 }
 
 interface DynamicCarRefs {
@@ -291,6 +292,52 @@ function createBrakeRotorTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
+/**
+ * Generates a procedural marbled Forged Satin Carbon weave CanvasTexture for the Aero Kit.
+ */
+function createForgedCarbonTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#0d1118';
+  ctx.fillRect(0, 0, size, size);
+
+  // Deterministic chopped carbon-fiber marble flakes
+  let seed = 1337;
+  const nextRand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 240; i += 1) {
+    const x = nextRand() * size;
+    const y = nextRand() * size;
+    const w = 10 + nextRand() * 24;
+    const h = 4 + nextRand() * 10;
+    const angle = nextRand() * Math.PI;
+    const shade = Math.floor(18 + nextRand() * 44);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade + 10})`;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function disposeObjectTree(root: THREE.Object3D): void {
   root.traverse((obj) => {
     if (
@@ -313,6 +360,7 @@ function buildVeloxHypercarGroup(
   spec: ComputedBuildSpec,
   oledTexture: THREE.CanvasTexture,
   rotorTexture: THREE.CanvasTexture | null,
+  forgedCarbonTexture: THREE.CanvasTexture | null,
 ): { group: THREE.Group; refs: DynamicCarRefs } {
   const group = new THREE.Group();
   const wheelSpinners: THREE.Object3D[] = [];
@@ -320,7 +368,9 @@ function buildVeloxHypercarGroup(
   const batteryCellMats: THREE.MeshStandardMaterial[] = [];
   const doorStruts: THREE.Mesh[] = [];
   const airflowRibbonMats: THREE.MeshBasicMaterial[] = [];
-  const { model, paint, rim, caliper, interior, autonomousFsd } = spec;
+  const { model, paint, rim, aeroPackage, wheelStyle, caliper, interior, autonomousFsd } = spec;
+  const hasForgedCarbonAero = aeroPackage.id === 'forged-carbon';
+  const isTrackMeshWheel = wheelStyle.id === 'track-mesh';
 
   // Hyper-Realistic Procedural Clearcoat Metallic Car Paint
   const paintMat = new THREE.MeshPhysicalMaterial({
@@ -345,6 +395,18 @@ function buildVeloxHypercarGroup(
     clearcoatRoughness: 0.12,
     envMapIntensity: 1.32,
   });
+
+  const aeroKitMat = hasForgedCarbonAero
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0x262e3d,
+        map: forgedCarbonTexture ?? undefined,
+        metalness: 0.62,
+        roughness: 0.34,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.28,
+        envMapIntensity: 1.48,
+      })
+    : carbonMat;
 
   const opticalHousingMat = new THREE.MeshPhysicalMaterial({
     color: 0x05080f,
@@ -895,15 +957,38 @@ function buildVeloxHypercarGroup(
 
   group.add(xrayChassisGroup);
 
-  // Side aero carbon rockers & bargeboard winglets
+  // Side aero carbon rockers, side aero blades & bargeboard winglets
   [-1, 1].forEach((side) => {
-    const rocker = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.088, 0.115), carbonMat);
-    rocker.position.set(0, 0.265, side * (bodyDepth / 2 + 0.145));
+    const rockerWidth = hasForgedCarbonAero ? 0.185 : 0.115;
+    const rocker = new THREE.Mesh(
+      new THREE.BoxGeometry(hasForgedCarbonAero ? 2.42 : 2.22, 0.088, rockerWidth),
+      aeroKitMat,
+    );
+    rocker.position.set(0, 0.258, side * (bodyDepth / 2 + (hasForgedCarbonAero ? 0.185 : 0.145)));
     group.add(rocker);
 
-    const bargeFin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.022), carbonMat);
-    bargeFin.position.set(0.72, 0.29, side * (bodyDepth / 2 + 0.205));
+    const bargeFin = new THREE.Mesh(
+      new THREE.BoxGeometry(hasForgedCarbonAero ? 0.48 : 0.32, hasForgedCarbonAero ? 0.19 : 0.12, 0.026),
+      aeroKitMat,
+    );
+    bargeFin.position.set(0.72, hasForgedCarbonAero ? 0.31 : 0.29, side * (bodyDepth / 2 + (hasForgedCarbonAero ? 0.275 : 0.205)));
     group.add(bargeFin);
+
+    if (hasForgedCarbonAero) {
+      // Sculpted full-length Forged Satin Carbon lateral aero blade + front vortex strake + lime edge pinstripe
+      const sideBlade = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.024, 0.095), aeroKitMat);
+      sideBlade.position.set(0.02, 0.212, side * (bodyDepth / 2 + 0.265));
+      group.add(sideBlade);
+
+      const frontSideFin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.024), aeroKitMat);
+      frontSideFin.position.set(-0.78, 0.29, side * (bodyDepth / 2 + 0.275));
+      frontSideFin.rotation.y = side * -0.14;
+      group.add(frontSideFin);
+
+      const bladeAccent = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.011, 0.014), limeAccentMat);
+      bladeAccent.position.set(0.02, 0.214, side * (bodyDepth / 2 + 0.312));
+      group.add(bladeAccent);
+    }
   });
 
   // 6) Carbon Underbody Floorpan, Sculpted Front Splitter & Venturi Rear Diffuser + F1 Rain Beacon
@@ -921,31 +1006,87 @@ function buildVeloxHypercarGroup(
   frontFascia.position.set(-bodyHalfLen - 0.06, 0.37, 0);
   group.add(frontFascia);
 
+  const splitterDepthX = hasForgedCarbonAero ? 0.68 : 0.42;
+  const splitterSpanZ = hasForgedCarbonAero ? bodyDepth + 0.5 : bodyDepth + 0.34;
   const splitter = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.044, bodyDepth + 0.34),
-    carbonMat,
+    new THREE.BoxGeometry(splitterDepthX, hasForgedCarbonAero ? 0.052 : 0.044, splitterSpanZ),
+    aeroKitMat,
   );
-  splitter.position.set(-bodyHalfLen + 0.02, 0.185, 0);
+  splitter.position.set(-bodyHalfLen - (hasForgedCarbonAero ? 0.11 : -0.02), 0.178, 0);
   group.add(splitter);
 
-  // Front splitter endplate winglets
+  if (hasForgedCarbonAero) {
+    // Extended forged-carbon front splitter lip pinstripe + twin CNC tie-rod struts
+    const splitterTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.024, 0.016, splitterSpanZ - 0.04),
+      limeAccentMat,
+    );
+    splitterTrim.position.set(-bodyHalfLen - 0.445, 0.18, 0);
+    group.add(splitterTrim);
+
+    [-0.36, 0.36].forEach((tieZ) => {
+      const tieRod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 8), trimChromeMat);
+      tieRod.position.set(-bodyHalfLen - 0.22, 0.28, tieZ);
+      tieRod.rotation.z = -0.34;
+      group.add(tieRod);
+    });
+  }
+
+  // Front splitter endplate winglets & Forged Carbon dual dive-plane canards
   [-1, 1].forEach((side) => {
-    const canard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.024), carbonMat);
-    canard.position.set(-bodyHalfLen + 0.04, 0.24, side * (bodyDepth / 2 + 0.17));
+    const canard = new THREE.Mesh(
+      new THREE.BoxGeometry(hasForgedCarbonAero ? 0.44 : 0.28, hasForgedCarbonAero ? 0.18 : 0.11, 0.028),
+      aeroKitMat,
+    );
+    canard.position.set(
+      -bodyHalfLen - (hasForgedCarbonAero ? 0.1 : -0.04),
+      hasForgedCarbonAero ? 0.265 : 0.24,
+      side * (splitterSpanZ / 2),
+    );
     group.add(canard);
+
+    if (hasForgedCarbonAero) {
+      // Twin angled upper & lower motorsport dive-planes on front bumper corners
+      [0.36, 0.48].forEach((diveY, dIdx) => {
+        const divePlane = new THREE.Mesh(new THREE.BoxGeometry(0.32 - dIdx * 0.04, 0.02, 0.13), aeroKitMat);
+        divePlane.position.set(-bodyHalfLen + 0.02, diveY, side * (bodyDepth / 2 + 0.2));
+        divePlane.rotation.z = 0.22;
+        divePlane.rotation.y = side * -0.2;
+        group.add(divePlane);
+      });
+    }
   });
 
   const diffuserHousing = new THREE.Mesh(
-    new THREE.BoxGeometry(0.28, 0.22, bodyDepth * 0.94),
-    carbonMat,
+    new THREE.BoxGeometry(hasForgedCarbonAero ? 0.44 : 0.28, hasForgedCarbonAero ? 0.27 : 0.22, bodyDepth * (hasForgedCarbonAero ? 1.04 : 0.94)),
+    aeroKitMat,
   );
-  diffuserHousing.position.set(bodyHalfLen - 0.02, 0.27, 0);
+  diffuserHousing.position.set(bodyHalfLen + (hasForgedCarbonAero ? 0.05 : -0.02), 0.27, 0);
   group.add(diffuserHousing);
 
-  for (let i = -2.5; i <= 2.5; i += 1) {
-    const strake = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.17, 0.026), carbonMat);
-    strake.position.set(bodyHalfLen + 0.04, 0.24, i * 0.23);
+  const finRange = hasForgedCarbonAero ? [-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5] : [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
+  finRange.forEach((slot) => {
+    const strake = new THREE.Mesh(
+      new THREE.BoxGeometry(hasForgedCarbonAero ? 0.56 : 0.36, hasForgedCarbonAero ? 0.25 : 0.17, 0.028),
+      aeroKitMat,
+    );
+    strake.position.set(
+      bodyHalfLen + (hasForgedCarbonAero ? 0.13 : 0.04),
+      hasForgedCarbonAero ? 0.245 : 0.24,
+      slot * (hasForgedCarbonAero ? 0.21 : 0.23),
+    );
+    strake.rotation.z = hasForgedCarbonAero ? 0.09 : 0;
     group.add(strake);
+  });
+
+  if (hasForgedCarbonAero) {
+    // Rear diffuser outer aero spats + lower lime edge diffuser blade
+    const diffuserEdge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.02, 0.014, bodyDepth * 1.02),
+      limeAccentMat,
+    );
+    diffuserEdge.position.set(bodyHalfLen + 0.4, 0.155, 0);
+    group.add(diffuserEdge);
   }
 
   // F1-style center rear rain/telemetry brake beacon inside diffuser tunnel
@@ -1083,7 +1224,7 @@ function buildVeloxHypercarGroup(
   const spoilerGroup = new THREE.Group();
   spoilerGroup.position.set(bodyHalfLen - 0.16, spoilerBaseY, 0);
 
-  const wingSpan = bodyDepth + 0.24;
+  const wingSpan = bodyDepth + (hasForgedCarbonAero ? 0.42 : 0.24);
   const airfoilGeo = new THREE.ExtrudeGeometry(createAirfoilWingShape(), {
     depth: wingSpan,
     bevelEnabled: true,
@@ -1093,7 +1234,7 @@ function buildVeloxHypercarGroup(
     curveSegments: 16,
   });
   airfoilGeo.translate(0, 0, -wingSpan / 2);
-  const wingBlade = new THREE.Mesh(airfoilGeo, carbonMat);
+  const wingBlade = new THREE.Mesh(airfoilGeo, aeroKitMat);
   spoilerGroup.add(wingBlade);
 
   // Illuminated Lime Aero Trailing Gurney Flap Accent
@@ -1104,14 +1245,20 @@ function buildVeloxHypercarGroup(
   wingEdgeAccent.position.set(0.185, -0.004, 0);
   spoilerGroup.add(wingEdgeAccent);
 
-  // Slotted Carbon Aero Wing Endplates
+  // Slotted Carbon Aero Wing Endplates (enlarged GT3 profiles for Forged Carbon Aero Kit)
   [-1, 1].forEach((side) => {
-    const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.115, 0.022), carbonMat);
-    endplate.position.set(0.01, 0.005, side * (wingSpan / 2 + 0.008));
+    const endplate = new THREE.Mesh(
+      new THREE.BoxGeometry(hasForgedCarbonAero ? 0.52 : 0.4, hasForgedCarbonAero ? 0.19 : 0.115, 0.024),
+      aeroKitMat,
+    );
+    endplate.position.set(0.01, hasForgedCarbonAero ? 0.02 : 0.005, side * (wingSpan / 2 + 0.008));
     spoilerGroup.add(endplate);
 
-    const endplateAccent = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.014, 0.026), trimChromeMat);
-    endplateAccent.position.set(0.03, 0.045, side * (wingSpan / 2 + 0.01));
+    const endplateAccent = new THREE.Mesh(
+      new THREE.BoxGeometry(hasForgedCarbonAero ? 0.34 : 0.26, 0.014, 0.028),
+      hasForgedCarbonAero ? limeAccentMat : trimChromeMat,
+    );
+    endplateAccent.position.set(0.03, hasForgedCarbonAero ? 0.07 : 0.045, side * (wingSpan / 2 + 0.01));
     spoilerGroup.add(endplateAccent);
   });
 
@@ -1143,11 +1290,29 @@ function buildVeloxHypercarGroup(
     metalness: 0.08,
   });
   const alloyMat = new THREE.MeshPhysicalMaterial({
-    color: rim.size === 21 ? 0xf8fafc : rim.size === 20 ? 0xdbe4f0 : 0x9aa6b8,
-    metalness: 0.95,
-    roughness: 0.13,
-    clearcoat: 0.85,
+    color: isTrackMeshWheel
+      ? 0xc4b59b // Forged satin champagne-magnesium motorsport finish
+      : rim.size === 21
+        ? 0xf8fafc
+        : rim.size === 20
+          ? 0xdbe4f0
+          : 0x9aa6b8,
+    metalness: isTrackMeshWheel ? 0.92 : 0.95,
+    roughness: isTrackMeshWheel ? 0.22 : 0.13,
+    clearcoat: isTrackMeshWheel ? 0.55 : 0.85,
     envMapIntensity: 1.65,
+  });
+  const wheelAccentMat = new THREE.MeshPhysicalMaterial({
+    color: isTrackMeshWheel ? 0x1e293b : 0x0f172a,
+    metalness: 0.72,
+    roughness: 0.22,
+    clearcoat: 0.9,
+  });
+  const centerLockMat = new THREE.MeshPhysicalMaterial({
+    color: isTrackMeshWheel ? 0xd97706 : 0xe2e8f0,
+    metalness: 0.94,
+    roughness: 0.16,
+    clearcoat: 0.9,
   });
   const discMat = new THREE.MeshStandardMaterial({
     color: rotorTexture ? 0xe2e8f0 : 0x788496,
@@ -1222,87 +1387,194 @@ function buildVeloxHypercarGroup(
     barrelGeo.rotateX(Math.PI / 2);
     spinner.add(new THREE.Mesh(barrelGeo, carbonMat));
 
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(rimRadius - 0.012, 0.02, 10, 32), alloyMat);
+    const lip = new THREE.Mesh(
+      new THREE.TorusGeometry(rimRadius - 0.012, isTrackMeshWheel ? 0.023 : 0.02, 10, 32),
+      alloyMat,
+    );
     lip.position.z = outSign * (tireWidth / 2 + 0.004);
     spinner.add(lip);
 
-    for (let s = 0; s < spokeCount; s += 1) {
-      const angle = (s * Math.PI * 2) / spokeCount;
-      const spoke = new THREE.Mesh(
-        new THREE.BoxGeometry(rimRadius * 1.9, rim.size === 21 ? 0.015 : 0.022, 0.016),
+    if (isTrackMeshWheel) {
+      // Track-Mesh 10-Spoke Forged Magnesium Y-Split Lattice + Anodized Center-Lock Nut
+      const meshSpokes = 10;
+      for (let s = 0; s < meshSpokes; s += 1) {
+        const baseAngle = (s * Math.PI * 2) / meshSpokes;
+        [-0.14, 0.14].forEach((spread) => {
+          const armAngle = baseAngle + spread;
+          const armLen = rimRadius * 0.92;
+          const arm = new THREE.Mesh(
+            new THREE.BoxGeometry(armLen, 0.014, 0.018),
+            alloyMat,
+          );
+          arm.position.set(
+            Math.cos(armAngle) * (armLen * 0.5),
+            Math.sin(armAngle) * (armLen * 0.5),
+            outSign * (tireWidth / 2 - 0.008),
+          );
+          arm.rotation.z = armAngle;
+          spinner.add(arm);
+        });
+      }
+
+      // Inner structural magnesium ring + deep recessed center-lock titanium hex nut
+      const innerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(rimRadius * 0.52, 0.012, 8, 28),
         alloyMat,
       );
-      spoke.rotation.z = angle;
-      spoke.position.z = outSign * (tireWidth / 2 - 0.004);
-      spinner.add(spoke);
-    }
+      innerRing.position.z = outSign * (tireWidth / 2 - 0.01);
+      spinner.add(innerRing);
 
-    const hubGeo = new THREE.CylinderGeometry(0.066, 0.066, 0.036, 18);
-    hubGeo.rotateX(Math.PI / 2);
-    const hub = new THREE.Mesh(hubGeo, alloyMat);
-    hub.position.z = outSign * (tireWidth / 2 + 0.002);
-    spinner.add(hub);
+      const centerLockGeo = new THREE.CylinderGeometry(0.056, 0.064, 0.048, 6);
+      centerLockGeo.rotateX(Math.PI / 2);
+      const centerLock = new THREE.Mesh(centerLockGeo, centerLockMat);
+      centerLock.position.z = outSign * (tireWidth / 2 + 0.006);
+      spinner.add(centerLock);
+    } else {
+      // Aero-Blade 21" Directional Sculpted Turbine Blades + Low-Turbulence Carbon Aero Shroud
+      const aeroRing = new THREE.Mesh(
+        new THREE.TorusGeometry(rimRadius * 0.78, 0.026, 8, 32),
+        wheelAccentMat,
+      );
+      aeroRing.position.z = outSign * (tireWidth / 2 - 0.005);
+      spinner.add(aeroRing);
+
+      for (let s = 0; s < spokeCount; s += 1) {
+        const angle = (s * Math.PI * 2) / spokeCount;
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(rimRadius * 0.94, 0.032, 0.016),
+          alloyMat,
+        );
+        blade.position.set(
+          Math.cos(angle) * (rimRadius * 0.47),
+          Math.sin(angle) * (rimRadius * 0.47),
+          outSign * (tireWidth / 2 - 0.002),
+        );
+        blade.rotation.z = angle + 0.24 * outSign;
+        spinner.add(blade);
+
+        const carbonPaddle = new THREE.Mesh(
+          new THREE.BoxGeometry(rimRadius * 0.78, 0.044, 0.012),
+          wheelAccentMat,
+        );
+        carbonPaddle.position.set(
+          Math.cos(angle + 0.16) * (rimRadius * 0.52),
+          Math.sin(angle + 0.16) * (rimRadius * 0.52),
+          outSign * (tireWidth / 2 - 0.008),
+        );
+        carbonPaddle.rotation.z = angle + 0.22 * outSign;
+        spinner.add(carbonPaddle);
+      }
+
+      const hubGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.036, 18);
+      hubGeo.rotateX(Math.PI / 2);
+      const hub = new THREE.Mesh(hubGeo, alloyMat);
+      hub.position.z = outSign * (tireWidth / 2 + 0.003);
+      spinner.add(hub);
+    }
 
     wheelMount.add(spinner);
     wheelSpinners.push(spinner);
     group.add(wheelMount);
   });
 
-  // 11) WIND-TUNNEL AERODYNAMIC STREAMLINES (Cd 0.19) + ANIMATED PHOTON PARTICLES
+  // 11) WIND-TUNNEL ROOFLINE & 3D UNDERBODY VENTURI AIRFLOW STREAMLINES (Cd 0.19) + ANIMATED PHOTONS
   const windTunnelGroup = new THREE.Group();
   windTunnelGroup.visible = false;
 
   const roofPeakY = model.id === 'crossx' ? 1.66 : model.id === 'urbans' ? 1.46 : 1.41;
   const hoodY = model.id === 'crossx' ? 1.04 : 0.89;
-  const streamlineOffsets: Array<{ z: number; yLift: number; color: number }> = [
-    { z: 0, yLift: 0.04, color: 0x22d3ee },
-    { z: -0.34, yLift: 0.01, color: 0x34d399 },
-    { z: 0.34, yLift: 0.01, color: 0x34d399 },
-    { z: -0.68, yLift: -0.09, color: 0x38bdf8 },
-    { z: 0.68, yLift: -0.09, color: 0x38bdf8 },
-    { z: -1.06, yLift: -0.34, color: 0x84cc16 },
-    { z: 1.06, yLift: -0.34, color: 0x84cc16 },
+  const streamlineDefs: Array<{
+    z: number;
+    yLift: number;
+    color: number;
+    kind: 'roof' | 'flank' | 'venturi';
+  }> = [
+    // Upper Roofline Laminar Airflow Streamlines
+    { z: 0, yLift: 0.04, color: 0x22d3ee, kind: 'roof' },
+    { z: -0.34, yLift: 0.01, color: 0x34d399, kind: 'roof' },
+    { z: 0.34, yLift: 0.01, color: 0x34d399, kind: 'roof' },
+    { z: -0.68, yLift: -0.09, color: 0x38bdf8, kind: 'roof' },
+    { z: 0.68, yLift: -0.09, color: 0x38bdf8, kind: 'roof' },
+    // Sculpted Flank Boundary Layer Streamlines
+    { z: -1.08, yLift: -0.34, color: 0x84cc16, kind: 'flank' },
+    { z: 1.08, yLift: -0.34, color: 0x84cc16, kind: 'flank' },
+    // 4 Glowing 3D Underbody Venturi Ground-Effect Tunnel Streamlines (compress beneath floorpan & upwash out diffuser)
+    { z: -0.52, yLift: 0, color: 0x38bdf8, kind: 'venturi' },
+    { z: -0.18, yLift: 0, color: 0xa3e635, kind: 'venturi' },
+    { z: 0.18, yLift: 0, color: 0xa3e635, kind: 'venturi' },
+    { z: 0.52, yLift: 0, color: 0x38bdf8, kind: 'venturi' },
   ];
 
   const airflowCurves: THREE.CatmullRomCurve3[] = [];
-  streamlineOffsets.forEach(({ z, yLift, color }) => {
-    const absZ = Math.abs(z);
-    const isFlank = absZ > 0.9;
-    const pts = isFlank
-      ? [
-          new THREE.Vector3(-3.95, 0.44, z * 0.94),
-          new THREE.Vector3(-2.65, 0.42, z * 1.02),
-          new THREE.Vector3(-1.3, 0.56, z * 1.08),
-          new THREE.Vector3(0.0, 0.64, z * 1.09),
-          new THREE.Vector3(1.5, 0.62, z * 1.05),
-          new THREE.Vector3(2.65, 0.58, z * 0.96),
-          new THREE.Vector3(3.95, 0.54, z * 0.86),
-        ]
-      : [
-          new THREE.Vector3(-3.95, 0.54 + yLift, z),
-          new THREE.Vector3(-2.65, 0.58 + yLift, z),
-          new THREE.Vector3(-1.65, hoodY + 0.08 + yLift, z),
-          new THREE.Vector3(-0.72, roofPeakY - 0.06 + yLift, z),
-          new THREE.Vector3(0.25, roofPeakY + 0.1 + yLift, z),
-          new THREE.Vector3(1.48, roofPeakY - 0.12 + yLift, z),
-          new THREE.Vector3(2.42, spoilerBaseY + 0.34 + yLift, z),
-          new THREE.Vector3(3.95, spoilerBaseY + 0.48 + yLift, z),
-        ];
+  streamlineDefs.forEach(({ z, yLift, color, kind }) => {
+    let pts: THREE.Vector3[];
+    if (kind === 'venturi') {
+      const diffuserLift = hasForgedCarbonAero ? 0.68 : 0.52;
+      const lateralFlare = z * (hasForgedCarbonAero ? 1.42 : 1.24);
+      pts = [
+        new THREE.Vector3(-4.05, 0.28, z * 1.15),
+        new THREE.Vector3(-2.85, 0.16, z * 1.04),
+        new THREE.Vector3(-1.85, 0.095, z * 0.92),
+        new THREE.Vector3(-0.4, 0.082, z * 0.86),
+        new THREE.Vector3(1.15, 0.095, z * 0.92),
+        new THREE.Vector3(2.35, 0.24, z * 1.08),
+        new THREE.Vector3(3.15, diffuserLift, lateralFlare),
+        new THREE.Vector3(4.15, diffuserLift + 0.32, lateralFlare * 1.12),
+      ];
+    } else if (kind === 'flank') {
+      pts = [
+        new THREE.Vector3(-3.95, 0.44, z * 0.94),
+        new THREE.Vector3(-2.65, 0.42, z * 1.02),
+        new THREE.Vector3(-1.3, 0.56, z * 1.08),
+        new THREE.Vector3(0.0, 0.64, z * 1.09),
+        new THREE.Vector3(1.5, 0.62, z * 1.05),
+        new THREE.Vector3(2.65, 0.58, z * 0.96),
+        new THREE.Vector3(3.95, 0.54, z * 0.86),
+      ];
+    } else {
+      pts = [
+        new THREE.Vector3(-3.95, 0.54 + yLift, z),
+        new THREE.Vector3(-2.65, 0.58 + yLift, z),
+        new THREE.Vector3(-1.65, hoodY + 0.08 + yLift, z),
+        new THREE.Vector3(-0.72, roofPeakY - 0.06 + yLift, z),
+        new THREE.Vector3(0.25, roofPeakY + 0.1 + yLift, z),
+        new THREE.Vector3(1.48, roofPeakY - 0.12 + yLift, z),
+        new THREE.Vector3(2.42, spoilerBaseY + 0.34 + yLift, z),
+        new THREE.Vector3(3.95, spoilerBaseY + 0.48 + yLift, z),
+      ];
+    }
 
     const curve = new THREE.CatmullRomCurve3(pts);
     airflowCurves.push(curve);
 
-    const tubeGeo = new THREE.TubeGeometry(curve, 64, 0.011, 6, false);
+    const tubeRadius = kind === 'venturi' ? 0.015 : 0.011;
+    const tubeGeo = new THREE.TubeGeometry(curve, 64, tubeRadius, 6, false);
     const tubeMat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
-      opacity: 0.48,
+      opacity: kind === 'venturi' ? 0.64 : 0.5,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     airflowRibbonMats.push(tubeMat);
     windTunnelGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
   });
+
+  // Glowing Underbody Venturi Ground-Effect Low-Pressure Suction Sheet
+  const venturiGlowGeo = new THREE.PlaneGeometry(bodyHalfLen * 1.88, bodyDepth * 0.88);
+  venturiGlowGeo.rotateX(-Math.PI / 2);
+  const venturiGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.22,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  airflowRibbonMats.push(venturiGlowMat);
+  const venturiGlowSheet = new THREE.Mesh(venturiGlowGeo, venturiGlowMat);
+  venturiGlowSheet.position.set(0.08, 0.045, 0);
+  windTunnelGroup.add(venturiGlowSheet);
 
   const particlesPerCurve = 28;
   const totalParticles = airflowCurves.length * particlesPerCurve;
@@ -1312,7 +1584,9 @@ function buildVeloxHypercarGroup(
 
   let pIdx = 0;
   airflowCurves.forEach((curve, curveIdx) => {
-    const col = new THREE.Color(streamlineOffsets[curveIdx].color);
+    const def = streamlineDefs[curveIdx];
+    const col = new THREE.Color(def.color);
+    const isUnderbodyVenturi = def.kind === 'venturi';
     for (let i = 0; i < particlesPerCurve; i += 1) {
       const t = i / particlesPerCurve;
       const pt = curve.getPointAt(t);
@@ -1327,7 +1601,8 @@ function buildVeloxHypercarGroup(
       airflowParticleMeta.push({
         curveIdx,
         t,
-        speedJitter: 0.92 + ((i * 17) % 10) * 0.018,
+        speedJitter: (isUnderbodyVenturi ? 1.38 : 0.94) + ((i * 17) % 10) * 0.018,
+        isUnderbodyVenturi,
       });
       pIdx += 1;
     }
@@ -1422,6 +1697,7 @@ export function VeloxStage3D({
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const oledControllerRef = useRef<CockpitOledController | null>(null);
   const rotorTextureRef = useRef<THREE.CanvasTexture | null>(null);
+  const forgedCarbonTextureRef = useRef<THREE.CanvasTexture | null>(null);
 
   const autoRotateRef = useRef(autoRotate);
   const xrayModeRef = useRef(xrayMode);
@@ -1545,6 +1821,9 @@ export function VeloxStage3D({
 
     const rotorTex = createBrakeRotorTexture();
     rotorTextureRef.current = rotorTex;
+
+    const forgedCarbonTex = createForgedCarbonTexture();
+    forgedCarbonTextureRef.current = forgedCarbonTex;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1903,9 +2182,14 @@ export function VeloxStage3D({
 
           for (let i = 0; i < dyn.airflowParticleMeta.length; i += 1) {
             const meta = dyn.airflowParticleMeta[i];
-            meta.t = (meta.t + flowStep * meta.speedJitter) % 1.0;
+            const venturiBoost =
+              meta.isUnderbodyVenturi && meta.t > 0.25 && meta.t < 0.72 ? 1.32 : 1.0;
+            meta.t = (meta.t + flowStep * meta.speedJitter * venturiBoost) % 1.0;
             dyn.airflowCurves[meta.curveIdx].getPointAt(meta.t, tempPt);
-            const wakeLift = wingDeployed && meta.t > 0.72 ? (meta.t - 0.72) * 0.36 : 0;
+            const wakeLift =
+              !meta.isUnderbodyVenturi && wingDeployed && meta.t > 0.72
+                ? (meta.t - 0.72) * 0.36
+                : 0;
             posAttr.setXYZ(i, tempPt.x, tempPt.y + wakeLift, tempPt.z);
           }
           posAttr.needsUpdate = true;
@@ -1933,6 +2217,7 @@ export function VeloxStage3D({
       disposeObjectTree(scene);
       oledCtrl.dispose();
       rotorTex?.dispose();
+      forgedCarbonTex?.dispose();
       envTexture.dispose();
       renderer.dispose();
       if (dom.parentNode === container) {
@@ -1957,6 +2242,7 @@ export function VeloxStage3D({
       spec,
       oledCtrl.texture,
       rotorTextureRef.current,
+      forgedCarbonTextureRef.current,
     );
     refs.xrayChassisGroup.visible = xrayModeRef.current;
     refs.xrayWireGroup.visible = xrayModeRef.current;

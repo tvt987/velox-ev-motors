@@ -11,11 +11,18 @@ public sealed class VehiclePricingEngine
         int rimSize,
         string caliperId,
         string interiorId,
-        bool autonomousFsd)
+        bool autonomousFsd,
+        string aeroPackageId = "gt-standard",
+        string wheelStyleId = "aero-blade")
     {
         var model = VeloxCatalog.Models[modelId];
-        var raw =
+        var normAero = string.IsNullOrWhiteSpace(aeroPackageId) ? "gt-standard" : aeroPackageId.ToLowerInvariant();
+        var normWheel = string.IsNullOrWhiteSpace(wheelStyleId) ? "aero-blade" : wheelStyleId.ToLowerInvariant();
+        var baseRaw =
             $"{modelId.ToLowerInvariant()}|{paintId.ToLowerInvariant()}|{rimSize}|{caliperId.ToLowerInvariant()}|{interiorId.ToLowerInvariant()}|{(autonomousFsd ? "FSD" : "STD")}";
+        var raw = normAero == "gt-standard" && normWheel == "aero-blade"
+            ? baseRaw
+            : $"{baseRaw}|{normAero}|{normWheel}";
 
         unchecked
         {
@@ -51,6 +58,18 @@ public sealed class VehiclePricingEngine
             return (null, $"Unsupported rimSize '{request.RimSize}'. Valid values: 19, 20, 21.");
         }
 
+        var aeroKey = string.IsNullOrWhiteSpace(request.AeroPackageId) ? "gt-standard" : request.AeroPackageId;
+        if (!VeloxCatalog.AeroPackages.TryGetValue(aeroKey, out var aeroPackage))
+        {
+            return (null, $"Unsupported aeroPackageId '{aeroKey}'. Valid values: gt-standard, forged-carbon.");
+        }
+
+        var wheelStyleKey = string.IsNullOrWhiteSpace(request.WheelStyleId) ? "aero-blade" : request.WheelStyleId;
+        if (!VeloxCatalog.WheelStyles.TryGetValue(wheelStyleKey, out var wheelStyle))
+        {
+            return (null, $"Unsupported wheelStyleId '{wheelStyleKey}'. Valid values: aero-blade, track-mesh.");
+        }
+
         var caliperKey = string.IsNullOrWhiteSpace(request.CaliperId) ? "obsidian" : request.CaliperId;
         if (!VeloxCatalog.Calipers.TryGetValue(caliperKey, out var caliper))
         {
@@ -67,6 +86,8 @@ public sealed class VehiclePricingEngine
         var optionsPriceVnd =
             paint.PriceDeltaVnd +
             rim.PriceDeltaVnd +
+            aeroPackage.PriceDeltaVnd +
+            wheelStyle.PriceDeltaVnd +
             caliper.PriceDeltaVnd +
             interior.PriceDeltaVnd +
             fsdPrice;
@@ -78,16 +99,20 @@ public sealed class VehiclePricingEngine
             250,
             model.WltpRangeKm +
             rim.WltpRangeDeltaKm +
+            aeroPackage.WltpRangeDeltaKm +
+            wheelStyle.WltpRangeDeltaKm +
             (request.AutonomousFsd ? VeloxCatalog.AutonomousFsdWltpDeltaKm : 0));
 
         var zeroToHundredSec = Math.Round(
-            Math.Max(2.1, model.ZeroToHundredSec + rim.ZeroToHundredDeltaSec),
+            Math.Max(2.1, model.ZeroToHundredSec + rim.ZeroToHundredDeltaSec + aeroPackage.ZeroToHundredDeltaSec + wheelStyle.ZeroToHundredDeltaSec),
             2,
             MidpointRounding.AwayFromZero);
 
         var effectiveCd = Math.Round(
             model.DragCoefficientCd +
             rim.AeroCdDelta +
+            aeroPackage.AeroCdDelta +
+            wheelStyle.AeroCdDelta +
             (request.AutonomousFsd ? VeloxCatalog.AutonomousFsdCdDelta : 0.0),
             3,
             MidpointRounding.AwayFromZero);
@@ -95,6 +120,8 @@ public sealed class VehiclePricingEngine
         var effectiveWeightKg =
             model.CurbWeightKg +
             rim.WeightDeltaKg +
+            aeroPackage.WeightDeltaKg +
+            wheelStyle.WeightDeltaKg +
             (request.AutonomousFsd ? VeloxCatalog.AutonomousFsdWeightKg : 0);
 
         var tcoOpts = request.Tco ?? new TcoOptionsRequest();
@@ -109,7 +136,9 @@ public sealed class VehiclePricingEngine
             rim.Size,
             caliper.Id,
             interior.Id,
-            request.AutonomousFsd);
+            request.AutonomousFsd,
+            aeroPackage.Id,
+            wheelStyle.Id);
 
         var quote = new ConfigurationQuoteResponse(
             BuildCode: buildCode,
@@ -131,7 +160,9 @@ public sealed class VehiclePricingEngine
             EffectiveWeightKg: effectiveWeightKg,
             Tco: tco,
             Loan: loan,
-            QuotedAtUtc: DateTimeOffset.UtcNow);
+            QuotedAtUtc: DateTimeOffset.UtcNow,
+            AeroPackageName: aeroPackage.Name,
+            WheelStyleName: wheelStyle.Name);
 
         return (quote, null);
     }

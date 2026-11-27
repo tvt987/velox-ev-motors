@@ -31,6 +31,8 @@ builder.Services.AddCors(options =>
 // Clean Architecture Domain Services
 builder.Services.AddSingleton<VehiclePricingEngine>();
 builder.Services.AddSingleton<TrackPhysicsEngine>();
+builder.Services.AddSingleton<GhostTelemetryEngine>();
+builder.Services.AddSingleton<CorporateTaxShieldEngine>();
 builder.Services.AddSingleton<IdempotentSlotLocker>();
 
 var app = builder.Build();
@@ -52,7 +54,7 @@ app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
     service = "velox-dealership-api",
-    version = "4.0.0",
+    version = "5.0.0",
     runtime = Environment.Version.ToString(),
     timestampUtc = DateTimeOffset.UtcNow
 }))
@@ -171,6 +173,46 @@ app.MapPost("/api/v1/telemetry/track-sim", (
 })
 .WithName("SimulateTrackTelemetry")
 .WithTags("Telemetry");
+
+// 5. Head-to-Head Ghost Telemetry Overlay Comparison (Velox Apex-R vs Porsche Taycan Turbo GT / Rimac Nevera)
+app.MapPost("/api/v1/telemetry/ghost-compare", (
+    [FromBody] GhostCompareRequest request,
+    GhostTelemetryEngine ghostEngine) =>
+{
+    var (result, validationError) = ghostEngine.Compare(request);
+    if (validationError is not null || result is null)
+    {
+        return Results.Problem(
+            title: "Invalid ghost telemetry comparison request",
+            detail: validationError,
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?> { ["errorCode"] = "INVALID_GHOST_COMPARE_REQUEST" });
+    }
+
+    return Results.Ok(result);
+})
+.WithName("CompareGhostTelemetry")
+.WithTags("Telemetry");
+
+// 6. Corporate Fleet Tax-Shield & Ownership TCO Comparator (Cash vs 5-Yr Lease vs Corporate CIT 20% Depreciation)
+app.MapPost("/api/v1/finance/tco-shield", (
+    [FromBody] CorporateTaxShieldRequest request,
+    CorporateTaxShieldEngine taxShieldEngine) =>
+{
+    var (result, validationError) = taxShieldEngine.Compute(request);
+    if (validationError is not null || result is null)
+    {
+        return Results.Problem(
+            title: "Invalid corporate tax-shield request",
+            detail: validationError,
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?> { ["errorCode"] = "INVALID_TCO_SHIELD_REQUEST" });
+    }
+
+    return Results.Ok(result);
+})
+.WithName("ComputeCorporateTaxShield")
+.WithTags("Finance");
 
 app.Run();
 

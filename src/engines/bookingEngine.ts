@@ -177,7 +177,8 @@ export function generateBuildSpecCsv(
     ['Build Code', spec.buildCode],
     ['Model', spec.model.name],
     ['Exterior Paint', spec.paint.nameEn],
-    ['Forged Wheels', spec.rim.nameEn],
+    ['Aero Package', spec.aeroPackage.nameEn],
+    ['Forged Wheels', `${spec.rim.nameEn} (${spec.wheelStyle.nameEn})`],
     ['Brake Calipers', spec.caliper.nameEn],
     ['Interior Trim', spec.interior.nameEn],
     ['Velox Pilot L3+ FSD', spec.autonomousFsd ? 'Included' : 'Not Selected'],
@@ -213,7 +214,8 @@ export function generateBuildMarkdown(
 - **Model**: ${spec.model.name} (${spec.model.segmentEn})
 - **Drivetrain**: ${spec.model.drivetrainEn} (${spec.model.powerKw} kW / ${spec.model.horsepower} hp / ${spec.model.torqueNm} Nm)
 - **Exterior Paint**: ${spec.paint.nameEn}
-- **Wheels**: ${spec.rim.nameEn}
+- **Aero Package**: ${spec.aeroPackage.nameEn}
+- **Wheels**: ${spec.rim.nameEn} • ${spec.wheelStyle.nameEn}
 - **Brake Calipers**: ${spec.caliper.nameEn}
 - **Interior**: ${spec.interior.nameEn}
 - **Autonomous Pilot L3+ FSD**: ${spec.autonomousFsd ? 'Enabled (Roof Solid-State LiDAR + Dual Orin-X)' : 'Standard ADAS'}

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -31,7 +32,7 @@ public sealed class DealershipApiIntegrationTests : IClassFixture<WebApplication
 
         using var payload = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
         Assert.Equal("healthy", payload.RootElement.GetProperty("status").GetString());
-        Assert.Equal("4.0.0", payload.RootElement.GetProperty("version").GetString());
+        Assert.Equal("5.0.0", payload.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -301,6 +302,282 @@ public sealed class DealershipApiIntegrationTests : IClassFixture<WebApplication
         Assert.True(lap5.ThermalDeratingPct > lap1.ThermalDeratingPct);
         Assert.True(lap5.LapTimeSec > lap1.LapTimeSec);
         Assert.Equal(HttpStatusCode.BadRequest, badResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConfigurationQuote_V5AeroKitAndForgedMagWheelStyle_RecalculatesPricingWeightAndBuildCode()
+    {
+        using var client = _factory.CreateClient();
+        var standardResp = await client.PostAsJsonAsync("/api/v1/configurations/quote", new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 21, CaliperId: "gold", InteriorId: "nappa", AutonomousFsd: false,
+            AeroPackageId: "gt-standard", WheelStyleId: "aero-blade"));
+        var carbonMeshResp = await client.PostAsJsonAsync("/api/v1/configurations/quote", new ConfigurationQuoteRequest(
+            ModelId: "gt9", PaintId: "cobalt", RimSize: 21, CaliperId: "gold", InteriorId: "nappa", AutonomousFsd: false,
+            AeroPackageId: "forged-carbon", WheelStyleId: "track-mesh"));
+
+        Assert.Equal(HttpStatusCode.OK, standardResp.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, carbonMeshResp.StatusCode);
+
+        var std = await standardResp.Content.ReadFromJsonAsync<ConfigurationQuoteResponse>(JsonOpts);
+        var upgraded = await carbonMeshResp.Content.ReadFromJsonAsync<ConfigurationQuoteResponse>(JsonOpts);
+
+        Assert.NotNull(std);
+        Assert.NotNull(upgraded);
+        // Forged Carbon Aero Kit (+125M) + Track-Mesh Mag (+68M) = +193M VND, -26 kg weight savings
+        Assert.Equal(193_000_000L, upgraded.TotalPriceVnd - std.TotalPriceVnd);
+        Assert.Equal(std.EffectiveWeightKg - 26, upgraded.EffectiveWeightKg);
+        Assert.NotEqual(std.BuildCode, upgraded.BuildCode);
+        Assert.Equal("Forged Satin Carbon Aero Kit", upgraded.AeroPackageName);
+        Assert.Equal("Track-Mesh 10-Spoke Forged Mag", upgraded.WheelStyleName);
+    }
+
+    [Fact]
+    public async Task GhostCompareEndpoint_SimulatesAllThreeLegendaryCircuitsWith12ExactSectors()
+    {
+        using var client = _factory.CreateClient();
+        var circuits = new[] { "nurburgring", "laguna-seca", "suzuka-gp" };
+        var lapTimes = new Dictionary<string, double>();
+
+        foreach (var circuitId in circuits)
+        {
+            var resp = await client.PostAsJsonAsync("/api/v1/telemetry/ghost-compare", new GhostCompareRequest(
+                CircuitId: circuitId,
+                CompetitorId: "taycan-turbo-gt",
+                ModelId: "gt9",
+                RimSize: 21,
+                AeroPackageId: "forged-carbon",
+                WheelStyleId: "track-mesh",
+                TireCompoundId: "cup-2r"));
+
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var ghost = await resp.Content.ReadFromJsonAsync<GhostCompareResponse>(JsonOpts);
+            Assert.NotNull(ghost);
+            Assert.Equal(12, ghost.Sectors.Count);
+            Assert.InRange(Math.Abs(ghost.Sectors[^1].CumulativeDeltaSec - ghost.FinalDeltaSec), 0.0, 0.05);
+            Assert.True(ghost.VeloxTotalRegenKwh > 0.4);
+            Assert.True(ghost.VeloxPeakApexG > 1.2);
+            lapTimes[circuitId] = ghost.VeloxLapTimeSec;
+        }
+
+        Assert.True(lapTimes["laguna-seca"] < lapTimes["suzuka-gp"]);
+        Assert.True(lapTimes["suzuka-gp"] < lapTimes["nurburgring"]);
+    }
+
+    [Fact]
+    public async Task GhostCompareEndpoint_DifferentiatesPorscheTaycanTurboGtVsRimacNeveraBenchmarks()
+    {
+        using var client = _factory.CreateClient();
+
+        var taycanResp = await client.PostAsJsonAsync("/api/v1/telemetry/ghost-compare", new GhostCompareRequest(
+            CircuitId: "nurburgring", CompetitorId: "taycan-turbo-gt", TireCompoundId: "cup-2r"));
+        var neveraResp = await client.PostAsJsonAsync("/api/v1/telemetry/ghost-compare", new GhostCompareRequest(
+            CircuitId: "nurburgring", CompetitorId: "rimac-nevera", TireCompoundId: "cup-2r"));
+
+        var taycan = await taycanResp.Content.ReadFromJsonAsync<GhostCompareResponse>(JsonOpts);
+        var nevera = await neveraResp.Content.ReadFromJsonAsync<GhostCompareResponse>(JsonOpts);
+
+        Assert.NotNull(taycan);
+        Assert.NotNull(nevera);
+        Assert.Equal("Porsche Taycan Turbo GT", taycan.CompetitorName);
+        Assert.Equal("Rimac Nevera", nevera.CompetitorName);
+        Assert.True(nevera.RivalLapTimeSec < taycan.RivalLapTimeSec);
+        Assert.True(nevera.RivalTopSpeedKmh > taycan.RivalTopSpeedKmh);
+    }
+
+    [Fact]
+    public async Task GhostCompareEndpoint_ReflectsTireCompoundAndAeroKitPerformanceDeltas()
+    {
+        using var client = _factory.CreateClient();
+
+        var cup2rResp = await client.PostAsJsonAsync("/api/v1/telemetry/ghost-compare", new GhostCompareRequest(
+            CircuitId: "suzuka-gp", CompetitorId: "taycan-turbo-gt", AeroPackageId: "forged-carbon", WheelStyleId: "track-mesh", TireCompoundId: "cup-2r"));
+        var trofeoResp = await client.PostAsJsonAsync("/api/v1/telemetry/ghost-compare", new GhostCompareRequest(
+            CircuitId: "suzuka-gp", CompetitorId: "taycan-turbo-gt", AeroPackageId: "gt-standard", WheelStyleId: "aero-blade", TireCompoundId: "trofeo-rs"));
+
+        var apex = await cup2rResp.Content.ReadFromJsonAsync<GhostCompareResponse>(JsonOpts);
+        var baseGt = await trofeoResp.Content.ReadFromJsonAsync<GhostCompareResponse>(JsonOpts);
+
+        Assert.NotNull(apex);
+        Assert.NotNull(baseGt);
+        Assert.True(apex.VeloxPeakApexG > baseGt.VeloxPeakApexG);
+        Assert.True(apex.VeloxLapTimeSec < baseGt.VeloxLapTimeSec);
+    }
+
+    [Fact]
+    public async Task GhostCompareEndpoint_RejectsUnknownCircuitCompetitorAndTireCompoundWith400()
+    {
+        using var client = _factory.CreateClient();
+
+        var badCircuit = await client.PostAsJsonAsync("/api/v1/telemetry/ghost-compare", new GhostCompareRequest(CircuitId: "spa-unknown"));
+        var badRival = await client.PostAsJsonAsync("/api/v1/telemetry/ghost-compare", new GhostCompareRequest(CompetitorId: "bugatti-unknown"));
+        var badTire = await client.PostAsJsonAsync("/api/v1/telemetry/ghost-compare", new GhostCompareRequest(TireCompoundId: "winter-unknown"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, badCircuit.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badRival.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badTire.StatusCode);
+    }
+
+    [Fact]
+    public async Task CorporateTcoShieldEndpoint_ComputesCashVs5YrLeaseVsCit20DepreciationAgainst9Point8BPanamera()
+    {
+        using var client = _factory.CreateClient();
+
+        var resp = await client.PostAsJsonAsync("/api/v1/finance/tco-shield", new CorporateTaxShieldRequest(
+            ModelId: "gt9",
+            VehiclePriceOverrideVnd: 2_795_000_000L,
+            FleetSize: 1,
+            IceReferencePriceVnd: 9_800_000_000L,
+            AnnualKm: 20_000,
+            ApplyVnEvTaxExemption: true,
+            RegistrationTaxRatePct: 10.0,
+            CorporateCitRatePct: 20.0));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var shield = await resp.Content.ReadFromJsonAsync<CorporateTaxShieldResponse>(JsonOpts);
+        Assert.NotNull(shield);
+
+        Assert.Equal(9_800_000_000L, shield.IceReferenceUnitPriceVnd);
+        Assert.Equal(980_000_000L, shield.IceRegistrationFee5YrVnd);
+        Assert.Equal(0L, shield.EvRegistrationFeeVnd);
+        Assert.Equal(980_000_000L, shield.VnEvRegFeeAdvantageVnd);
+        Assert.Equal(559_000_000L, shield.CorporateCitOption.CitDepreciationTaxShieldVnd);
+        Assert.Equal(0L, shield.CashOption.TotalCitTaxShieldVnd);
+        Assert.True(shield.CorporateCitOption.FiveYearNetEffectiveCostVnd < shield.CashOption.FiveYearNetEffectiveCostVnd);
+        Assert.Equal("corporate-cit", shield.RecommendedStructure);
+        Assert.True(shield.CorporateCitOption.SavingsVsIceBenchmarkVnd > 5_000_000_000L);
+    }
+
+    [Fact]
+    public async Task CorporateTcoShieldEndpoint_ScalesMultiVehicleFleetVolumeDiscountAndCitSensitivity()
+    {
+        using var client = _factory.CreateClient();
+
+        var singleResp = await client.PostAsJsonAsync("/api/v1/finance/tco-shield", new CorporateTaxShieldRequest(
+            ModelId: "gt9", FleetSize: 1, CorporateCitRatePct: 15.0));
+        var fleet10Resp = await client.PostAsJsonAsync("/api/v1/finance/tco-shield", new CorporateTaxShieldRequest(
+            ModelId: "gt9", FleetSize: 10, CorporateCitRatePct: 20.0));
+
+        var single = await singleResp.Content.ReadFromJsonAsync<CorporateTaxShieldResponse>(JsonOpts);
+        var fleet10 = await fleet10Resp.Content.ReadFromJsonAsync<CorporateTaxShieldResponse>(JsonOpts);
+
+        Assert.NotNull(single);
+        Assert.NotNull(fleet10);
+        Assert.Equal(0.0, single.VolumeDiscountPct);
+        Assert.Equal(5.5, fleet10.VolumeDiscountPct);
+        Assert.Equal(single.VnEvRegFeeAdvantageVnd * 10, fleet10.VnEvRegFeeAdvantageVnd);
+        Assert.True(fleet10.CorporateCitOption.TotalCitTaxShieldVnd > single.CorporateCitOption.TotalCitTaxShieldVnd * 10);
+    }
+
+    [Fact]
+    public async Task CorporateTcoShieldEndpoint_RejectsInvalidFleetSizeAndCitRateWith400()
+    {
+        using var client = _factory.CreateClient();
+
+        var badFleet = await client.PostAsJsonAsync("/api/v1/finance/tco-shield", new CorporateTaxShieldRequest(FleetSize: 50));
+        var badCit = await client.PostAsJsonAsync("/api/v1/finance/tco-shield", new CorporateTaxShieldRequest(CorporateCitRatePct: 60.0));
+        var badModel = await client.PostAsJsonAsync("/api/v1/finance/tco-shield", new CorporateTaxShieldRequest(ModelId: "invalid"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, badFleet.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badCit.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badModel.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReserveTestDrive_HighConcurrencyInProcessThroughputBenchmark_200ParallelRequestsZeroDoubleBookings()
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        using var client = factory.CreateClient();
+
+        // Warm up Kestrel/TestServer pipeline before measuring throughput
+        var warmup = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, warmup.StatusCode);
+
+        const int distinctSlots = 20;
+        const int contendersPerSlot = 10;
+        const int totalRequests = distinctSlots * contendersPerSlot;
+        var showrooms = new[] { "hcmc", "hanoi", "danang" };
+        var timeSlots = new[] { "09:00", "10:30", "13:30", "15:00", "16:30", "18:00" };
+
+        var sw = Stopwatch.StartNew();
+
+        var tasks = new List<Task<(int SlotIndex, HttpStatusCode Status, string? ReservationId)>>(totalRequests);
+        for (var slotIdx = 0; slotIdx < distinctSlots; slotIdx++)
+        {
+            var showroomId = showrooms[slotIdx % showrooms.Length];
+            var timeSlot = timeSlots[slotIdx % timeSlots.Length];
+            var date = $"2027-01-{(slotIdx + 1):D2}";
+            var capturedSlotIdx = slotIdx;
+
+            for (var contender = 0; contender < contendersPerSlot; contender++)
+            {
+                var capturedContender = contender;
+                tasks.Add(Task.Run(async () =>
+                {
+                    using var msg = new HttpRequestMessage(HttpMethod.Post, "/api/v1/test-drives/reserve")
+                    {
+                        Content = JsonContent.Create(BuildReserveRequest(
+                            showroomId,
+                            date,
+                            timeSlot,
+                            $"BenchDriver-{capturedSlotIdx:D2}-{capturedContender:D2}",
+                            expectedVersion: 1))
+                    };
+                    msg.Headers.Add("Idempotency-Key", $"bench-s{capturedSlotIdx:D2}-c{capturedContender:D2}-{Guid.NewGuid():N}");
+                    var resp = await client.SendAsync(msg);
+                    string? reservationId = null;
+                    if (resp.StatusCode == HttpStatusCode.Created)
+                    {
+                        var created = await resp.Content.ReadFromJsonAsync<TestDriveReservationResponse>(JsonOpts);
+                        reservationId = created?.ReservationId;
+                    }
+                    return (capturedSlotIdx, resp.StatusCode, reservationId);
+                }));
+            }
+        }
+
+        var results = await Task.WhenAll(tasks);
+        sw.Stop();
+
+        var createdResults = results.Where(r => r.Status == HttpStatusCode.Created).ToList();
+        var conflictCount = results.Count(r => r.Status == HttpStatusCode.Conflict);
+        var throughputRps = totalRequests / Math.Max(0.001, sw.Elapsed.TotalSeconds);
+
+        // Strict zero-double-booking invariants across 200 concurrent contenders
+        Assert.Equal(distinctSlots, createdResults.Count);
+        Assert.Equal(totalRequests - distinctSlots, conflictCount);
+        Assert.Equal(distinctSlots, createdResults.Select(r => r.SlotIndex).Distinct().Count());
+        Assert.All(createdResults, r => Assert.False(string.IsNullOrWhiteSpace(r.ReservationId)));
+
+        // Real throughput floor assertion verifying fast lock-contended in-process execution
+        Assert.True(throughputRps > 50.0, $"Expected > 50 req/s in-process throughput, observed {throughputRps:F1} req/s in {sw.ElapsedMilliseconds}ms.");
+    }
+
+    [Fact]
+    public async Task ReserveTestDrive_ParallelIdempotentRetriesOfSameKey_AllReturnExactSameReservationId()
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        using var client = factory.CreateClient();
+
+        var sharedKey = $"parallel-retry-{Guid.NewGuid():N}";
+        var payload = BuildReserveRequest("hanoi", "2027-02-14", "13:30", "Concurrent Retry VIP");
+
+        var tasks = Enumerable.Range(0, 16).Select(async _ =>
+        {
+            using var msg = new HttpRequestMessage(HttpMethod.Post, "/api/v1/test-drives/reserve")
+            {
+                Content = JsonContent.Create(payload)
+            };
+            msg.Headers.Add("Idempotency-Key", sharedKey);
+            var resp = await client.SendAsync(msg);
+            var body = await resp.Content.ReadFromJsonAsync<TestDriveReservationResponse>(JsonOpts);
+            return (resp.StatusCode, body?.ReservationId);
+        });
+
+        var outcomes = await Task.WhenAll(tasks);
+
+        Assert.Equal(1, outcomes.Count(o => o.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(15, outcomes.Count(o => o.StatusCode == HttpStatusCode.OK));
+        Assert.Single(outcomes.Select(o => o.ReservationId).Distinct());
     }
 
     private static ReserveTestDriveRequest BuildReserveRequest(

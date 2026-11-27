@@ -8,12 +8,21 @@ import {
   IconSun,
   IconVeloxMark,
 } from './components/Icons';
-import { LaunchControlLab } from './components/LaunchControlLab';
-import { RangePhysicsLab } from './components/RangePhysicsLab';
-import { SpecArenaSection } from './components/SpecArenaSection';
 
+const GhostTelemetryArena = lazy(() =>
+  import('./components/GhostTelemetryArena').then((m) => ({ default: m.GhostTelemetryArena })),
+);
 const TrackTelemetryLab = lazy(() =>
   import('./components/TrackTelemetryLab').then((m) => ({ default: m.TrackTelemetryLab })),
+);
+const LaunchControlLab = lazy(() =>
+  import('./components/LaunchControlLab').then((m) => ({ default: m.LaunchControlLab })),
+);
+const SpecArenaSection = lazy(() =>
+  import('./components/SpecArenaSection').then((m) => ({ default: m.SpecArenaSection })),
+);
+const RangePhysicsLab = lazy(() =>
+  import('./components/RangePhysicsLab').then((m) => ({ default: m.RangePhysicsLab })),
 );
 const RoutePlannerSection = lazy(() =>
   import('./components/RoutePlannerSection').then((m) => ({ default: m.RoutePlannerSection })),
@@ -39,6 +48,10 @@ import {
   generateBuildSpecCsv,
 } from './engines/bookingEngine';
 import {
+  computeCorporateTaxShield,
+  DEFAULT_CORPORATE_TAX_SHIELD_INPUT,
+} from './engines/corporateTaxShieldEngine';
+import {
   computeAutoLoan,
   computeBuildSpec,
   computeFiveYearTco,
@@ -56,6 +69,7 @@ import type {
   AutoLoanInput,
   BookingRecord,
   BuildConfig,
+  CorporateTaxShieldInput,
   Currency,
   DriveMode,
   FleetLeasingInput,
@@ -149,6 +163,11 @@ export function App() {
   }>({
     fleetSize: DEFAULT_FLEET_LEASING_INPUT.fleetSize,
     leaseTermMonths: DEFAULT_FLEET_LEASING_INPUT.leaseTermMonths,
+  });
+
+  const [taxShieldUserPrefs, setTaxShieldUserPrefs] = useState({
+    corporateCitRatePct: DEFAULT_CORPORATE_TAX_SHIELD_INPUT.corporateCitRatePct,
+    iceReferencePriceVnd: DEFAULT_CORPORATE_TAX_SHIELD_INPUT.iceReferencePriceVnd,
   });
 
   const [loanUserPrefs, setLoanUserPrefs] = useState({
@@ -276,6 +295,33 @@ export function App() {
     [spec, physics.consumptionKwhPer100Km, fleetInput],
   );
 
+  const taxShieldInput: CorporateTaxShieldInput = useMemo(
+    () => ({
+      fleetSize: fleetUserPrefs.fleetSize,
+      iceReferencePriceVnd: taxShieldUserPrefs.iceReferencePriceVnd,
+      annualKm: tcoUserPrefs.annualKm,
+      electricityVndPerKwh: tcoUserPrefs.electricityVndPerKwh,
+      petrolVndPerLiter: tcoUserPrefs.petrolVndPerLiter,
+      evEnergyKwhPer100Km: physics.consumptionKwhPer100Km,
+      applyVnEvTaxExemption: tcoUserPrefs.applyVnEvTaxExemption,
+      registrationTaxRatePct: tcoUserPrefs.registrationTaxRatePct,
+      corporateCitRatePct: taxShieldUserPrefs.corporateCitRatePct,
+    }),
+    [fleetUserPrefs.fleetSize, taxShieldUserPrefs, tcoUserPrefs, physics.consumptionKwhPer100Km],
+  );
+
+  const taxShield = useMemo(
+    () => computeCorporateTaxShield(spec, taxShieldInput),
+    [spec, taxShieldInput],
+  );
+
+  const handleUpdateTaxShieldInput = useCallback((patch: Partial<CorporateTaxShieldInput>) => {
+    setTaxShieldUserPrefs((prev) => ({
+      corporateCitRatePct: patch.corporateCitRatePct ?? prev.corporateCitRatePct,
+      iceReferencePriceVnd: patch.iceReferencePriceVnd ?? prev.iceReferencePriceVnd,
+    }));
+  }, []);
+
   const handleUpdateFleetInput = useCallback((patch: Partial<FleetLeasingInput>) => {
     setFleetUserPrefs((prev) => ({
       fleetSize: patch.fleetSize ?? prev.fleetSize,
@@ -392,6 +438,7 @@ export function App() {
 
   const navItems = [
     { href: '#studio', label: t.nav.studio },
+    { href: '#ghost-arena', label: t.nav.ghostArena },
     { href: '#circuit-telemetry', label: t.nav.circuit },
     { href: '#launch-control', label: t.nav.launch },
     { href: '#arena', label: t.nav.arena },
@@ -647,11 +694,13 @@ export function App() {
 
         <Suspense
           fallback={
-            <section className="border-b border-[var(--border)] bg-[var(--bg)] py-16 text-center font-mono-tech text-xs text-[var(--muted)]">
-              LOADING CIRCUIT TELEMETRY ENGINE...
+            <section className="border-b border-[var(--border)] bg-[var(--bg-subtle)] py-16 text-center font-mono-tech text-xs text-[var(--muted)]">
+              LOADING GHOST TELEMETRY &amp; CIRCUIT ENGINE...
             </section>
           }
         >
+          <GhostTelemetryArena spec={spec} lang={lang} t={t} />
+
           <TrackTelemetryLab
             spec={spec}
             driveMode={driveMode}
@@ -659,32 +708,32 @@ export function App() {
             lang={lang}
             t={t}
           />
+
+          <LaunchControlLab
+            spec={spec}
+            driveMode={driveMode}
+            onChangeDriveMode={setDriveMode}
+            t={t}
+          />
+
+          <SpecArenaSection
+            activeModelId={config.modelId}
+            lang={lang}
+            currency={currency}
+            t={t}
+            onSelectModel={handleSelectModelFromArena}
+          />
+
+          <RangePhysicsLab
+            config={config}
+            spec={spec}
+            env={env}
+            physics={physics}
+            lang={lang}
+            t={t}
+            onUpdateEnv={handleUpdateEnv}
+          />
         </Suspense>
-
-        <LaunchControlLab
-          spec={spec}
-          driveMode={driveMode}
-          onChangeDriveMode={setDriveMode}
-          t={t}
-        />
-
-        <SpecArenaSection
-          activeModelId={config.modelId}
-          lang={lang}
-          currency={currency}
-          t={t}
-          onSelectModel={handleSelectModelFromArena}
-        />
-
-        <RangePhysicsLab
-          config={config}
-          spec={spec}
-          env={env}
-          physics={physics}
-          lang={lang}
-          t={t}
-          onUpdateEnv={handleUpdateEnv}
-        />
 
         <Suspense fallback={null}>
           <RoutePlannerSection
@@ -707,6 +756,8 @@ export function App() {
             loan={loan}
             fleetInput={fleetInput}
             fleet={fleet}
+            taxShieldInput={taxShieldInput}
+            taxShield={taxShield}
             lang={lang}
             currency={currency}
             t={t}
@@ -714,6 +765,7 @@ export function App() {
             onUpdateTradeInInput={handleUpdateTradeInInput}
             onUpdateLoanInput={handleUpdateLoanInput}
             onUpdateFleetInput={handleUpdateFleetInput}
+            onUpdateTaxShieldInput={handleUpdateTaxShieldInput}
             onExportQuoteJson={handleExportQuoteJson}
             onExportFleetCsv={handleExportFleetCsv}
           />

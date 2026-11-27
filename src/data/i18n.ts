@@ -3,6 +3,7 @@ import type { Language } from '../types/velox';
 export interface TranslationDict {
   nav: {
     studio: string;
+    ghostArena: string;
     circuit: string;
     launch: string;
     arena: string;
@@ -61,7 +62,9 @@ export interface TranslationDict {
     sectionTitle: string;
     selectModel: string;
     exteriorPaint: string;
+    aeroPackage: string;
     forgedWheels: string;
+    wheelStyle: string;
     brakeCalipers: string;
     interiorTrim: string;
     autonomousTitle: string;
@@ -175,6 +178,58 @@ export interface TranslationDict {
     co2Avoided: string;
     exportJsonBtn: string;
     exportCsvBtn: string;
+  };
+  ghostArena: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    selectCircuit: string;
+    selectCompetitor: string;
+    selectTire: string;
+    veloxLapTime: string;
+    rivalLapTime: string;
+    finalDelta: string;
+    sectorsWon: string;
+    peakApexG: string;
+    totalRegen: string;
+    topTrap: string;
+    chartSpeedTitle: string;
+    chartDeltaTitle: string;
+    veloxAhead: string;
+    rivalAhead: string;
+    brakingBand: string;
+    tableTitle: string;
+    colSector: string;
+    colZone: string;
+    colSpeed: string;
+    colApexG: string;
+    colBraking: string;
+    colRegen: string;
+    colSplit: string;
+    colCumDelta: string;
+  };
+  taxShield: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    citRateLabel: string;
+    iceBenchmarkLabel: string;
+    iceBenchmarkTag: string;
+    cashTitle: string;
+    cashSub: string;
+    leaseTitle: string;
+    leaseSub: string;
+    citTitle: string;
+    citSub: string;
+    recommendedBadge: string;
+    netEffective5Yr: string;
+    monthlyCashflow: string;
+    upfrontOutflow: string;
+    citShieldSaved: string;
+    vnRegFeeSaved: string;
+    savingsVsIce: string;
+    annualDepreciation: string;
+    comparisonChartTitle: string;
   };
   arena: {
     eyebrow: string;
@@ -357,22 +412,23 @@ export interface TranslationDict {
 export const TRANSLATIONS: Record<Language, TranslationDict> = {
   en: {
     nav: {
-      studio: '3D Studio',
+      studio: '3D Atelier',
+      ghostArena: 'Ghost Arena',
       circuit: 'Circuit Lab',
       launch: 'Launch Dyno',
       arena: 'Spec Arena',
       physics: 'Range Lab',
       routes: 'Routes',
-      finance: 'Fleet & TCO',
+      finance: 'Tax & TCO',
       showroom: 'Showroom',
       vault: 'Vault',
       bookDrive: 'Book Drive',
     },
     hero: {
-      eyebrow: 'VELOX v4.0 HYPERCAR • 800V SOLID-STATE & .NET 10 DEALERSHIP ENGINE',
+      eyebrow: 'VELOX v5.0 ULTRA-FLAGSHIP • 3D HYPERCAR ATELIER, GHOST ARENA & .NET 10',
       headline: 'Engineered Silence. Unfiltered Velocity.',
       subline:
-        'Command sculpted widebody PMREM clearcoat reflections, Matrix LED DRL optics, full-width Red OLED tailbar, velocity-responsive active aero wing, articulated gullwing doors, OLED cockpit POV, and Nürburgring track telemetry.',
+        'Command Forged Satin Carbon Aero Kits, 10-Spoke Forged Magnesium wheels, 3D Underbody Venturi Wind-Tunnel airflow, head-to-head Ghost Telemetry vs Porsche Taycan Turbo GT & Rimac Nevera, and Corporate CIT 20% Tax-Shield TCO.',
       orbitHint: 'Drag 360° • 7 cinematic angles',
       view3d: '3D Studio',
       viewSide: 'Aero Profile',
@@ -391,7 +447,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       xrayHudLabel: 'X-RAY ACTIVE • 118 kWh SOLID-STATE • e-AWD TORQUE VECTORING',
       doorsToggle: 'Gullwing Doors',
       windTunnelToggle: 'Wind Tunnel Cd 0.19',
-      windTunnelHudLabel: 'WIND TUNNEL LAMINAR AERO • ACTIVE DOWNFORCE TELEMETRY',
+      windTunnelHudLabel: 'WIND TUNNEL ROOFLINE & UNDERBODY VENTURI FLOW',
       headlights: 'DRL Beams',
       activeSpoiler: 'Active Wing',
       rollingSpeedLabel: 'Rolling Road Speed',
@@ -414,12 +470,14 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       metricArch: 'Solid-State',
     },
     configurator: {
-      sectionTitle: 'Specification Studio',
+      sectionTitle: 'Specification Atelier',
       selectModel: '01 / Vehicle Platform',
       exteriorPaint: '02 / Metallic Clearcoat Finish',
-      forgedWheels: '03 / Forged Aero Wheels',
-      brakeCalipers: '04 / Forged Brake Calipers',
-      interiorTrim: '05 / Cabin Architecture',
+      aeroPackage: '03 / Aerodynamics Package',
+      forgedWheels: '04 / Wheel Diameter & Tire Profile',
+      wheelStyle: '05 / Forged Wheel Architecture',
+      brakeCalipers: '06 / Forged Brake Calipers',
+      interiorTrim: '07 / Cabin Architecture',
       autonomousTitle: 'Velox Pilot L3+ Autonomous FSD',
       autonomousDesc:
         'Roof-integrated solid-state LiDAR, Dual Orin-X 508 TOPS compute, Expressway Navigate-on-Pilot & Auto Park.',
@@ -537,6 +595,60 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       co2Avoided: '5-Yr Fleet CO₂ Avoided',
       exportJsonBtn: 'Export Quote JSON (UTF-8 BOM)',
       exportCsvBtn: 'Export Fleet CSV (UTF-8 BOM)',
+    },
+    ghostArena: {
+      eyebrow: 'HEAD-TO-HEAD TRACK GHOST TELEMETRY OVERLAY',
+      title: 'Velox Apex-R vs Hypercar Rivals — Ghost Telemetry Arena',
+      subtitle:
+        'Overlay real 12-sector speed traces, corner apex G-loads, heavy braking zones, battery regen kWh, and cumulative time-delta (±0.00s) against Porsche Taycan Turbo GT and Rimac Nevera across Nürburgring, Laguna Seca & Suzuka GP.',
+      selectCircuit: '01 / Legendary Benchmark Circuit',
+      selectCompetitor: '02 / Ghost Rival Telemetry Overlay',
+      selectTire: '03 / Track Tire Compound',
+      veloxLapTime: 'Velox Apex-R Lap',
+      rivalLapTime: 'Ghost Rival Lap',
+      finalDelta: 'Cumulative Lap Delta',
+      sectorsWon: 'Sectors Won',
+      peakApexG: 'Peak Apex G-Load',
+      totalRegen: 'Lap Regen Recovery',
+      topTrap: 'Peak Trap Velocity',
+      chartSpeedTitle: '12-Sector Speed Trace Overlay (km/h) & Braking Zones',
+      chartDeltaTitle: 'Cumulative Time-Delta Trace (±0.00s — Negative = Velox Leads)',
+      veloxAhead: 'VELOX LEADS',
+      rivalAhead: 'RIVAL LEADS',
+      brakingBand: 'Heavy Braking Zone',
+      tableTitle: '12-Sector Deterministic Split & Telemetry Matrix',
+      colSector: 'Sec',
+      colZone: 'Corner / Sector Zone',
+      colSpeed: 'Speed (km/h)',
+      colApexG: 'Apex G',
+      colBraking: 'Brake Zone',
+      colRegen: 'Regen (kWh)',
+      colSplit: 'Sector Δ',
+      colCumDelta: 'Cum. Δ',
+    },
+    taxShield: {
+      eyebrow: 'CORPORATE FLEET TAX-SHIELD & OWNERSHIP TCO COMPARATOR (VIETNAM)',
+      title: 'Cash vs 5-Year Lease vs Corporate CIT 20% Depreciation',
+      subtitle:
+        'Quantify Vietnam 0% EV Registration Fee advantage + Corporate Income Tax 20% 5-year depreciation tax shield against a 9.8B VNĐ luxury ICE benchmark (Porsche Panamera).',
+      citRateLabel: 'Vietnam Corporate Income Tax (CIT) Rate',
+      iceBenchmarkLabel: 'Luxury ICE Equivalent Benchmark',
+      iceBenchmarkTag: '9.8B VNĐ Porsche Panamera (10% Reg Fee + 12.8 L/100km)',
+      cashTitle: 'Cash Purchase',
+      cashSub: 'Personal / Non-CIT Shielded • Full Upfront Ownership',
+      leaseTitle: '5-Year Operating Lease',
+      leaseSub: '60-Month Green Lease • 100% OpEx CIT Deductible',
+      citTitle: 'Corporate CIT 20% Depreciation',
+      citSub: 'On-Balance-Sheet Asset • 5-Yr Depreciation + OpEx Tax Shield',
+      recommendedBadge: 'LOWEST 5-YR NET COST',
+      netEffective5Yr: '5-Year Net Effective Cost',
+      monthlyCashflow: 'Net Monthly Cashflow',
+      upfrontOutflow: 'Upfront Cash Outflow',
+      citShieldSaved: '5-Yr CIT Tax Shield',
+      vnRegFeeSaved: '0% VN EV Reg Fee Advantage',
+      savingsVsIce: '5-Yr Savings vs 9.8B Panamera',
+      annualDepreciation: 'Annual Asset Depreciation',
+      comparisonChartTitle: '5-Year Net Effective Cost Comparison (Lower = Superior Capital Efficiency)',
     },
     arena: {
       eyebrow: 'SIDE-BY-SIDE ARCHITECTURE MATRIX',
@@ -724,27 +836,28 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — 800V Solid-State Electric Architecture & Flagship Showroom.',
       specsDisclaimer:
         'Physics telemetry, route elevation climb, trade-in indices, and Vietnam 5-year TCO models are computed deterministically client-side.',
-      credit: 'Flagship Hypercar Showroom v4.0 + .NET 10 Dealership API by TVT Studio (Truong Van Tinh).',
+      credit: 'Flagship Hypercar Atelier v5.0 + .NET 10 Dealership API by TVT Studio (Truong Van Tinh).',
     },
   },
   vi: {
     nav: {
-      studio: 'Studio 3D',
+      studio: 'Atelier 3D',
+      ghostArena: 'Đấu Ghost',
       circuit: 'Đường Đua',
       launch: 'Đề Pa 0-100',
       arena: 'So Sánh Xe',
       physics: 'Vật Lý Pin',
       routes: 'Lộ Trình',
-      finance: 'Đội Xe & TCO',
+      finance: 'Thuế & TCO',
       showroom: 'Showroom',
       vault: 'Kho Lưu',
       bookDrive: 'Đặt Lái Thử',
     },
     hero: {
-      eyebrow: 'VELOX v4.0 HYPERCAR • PIN THỂ RẮN 800V & .NET 10 DEALERSHIP ENGINE',
+      eyebrow: 'VELOX v5.0 ULTRA-FLAGSHIP • ATELIER HYPERCAR 3D, GHOST ARENA & .NET 10',
       headline: 'Tĩnh Lặng Tuyệt Đối. Tốc Độ Thuần Khiết.',
       subline:
-        'Khám phá thân xe widebody phủ clearcoat PMREM, đèn Matrix LED DRL pha lê, dải đèn hậu Red OLED nguyên khối, cánh gió chủ động theo tốc độ, cửa Gullwing, khoang lái OLED POV và mô phỏng đường đua Nürburgring.',
+        'Tùy biến gói khí động Forged Satin Carbon, mâm Magie đúc 10 chấu Track-Mesh, luồng gió Venturi gầm xe Hầm Gió 3D, đấu Ghost Telemetry với Porsche Taycan Turbo GT & Rimac Nevera cùng mô hình Lá chắn Thuế TNDN 20%.',
       orbitHint: 'Kéo xoay 360° • 7 góc quay điện ảnh',
       view3d: 'Studio 3D',
       viewSide: 'Khí Động Học',
@@ -763,7 +876,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       xrayHudLabel: 'X-RAY ĐANG BẬT • PIN THỂ RẮN 118 kWh • e-AWD PHÂN BỔ MÔ-MEN',
       doorsToggle: 'Cửa Gullwing',
       windTunnelToggle: 'Hầm Gió Cd 0.19',
-      windTunnelHudLabel: 'HẦM GIÓ KHÍ ĐỘNG HỌC • ĐO LỰC ÉP DOWNFORCE THỜI GIAN THỰC',
+      windTunnelHudLabel: 'HẦM GIÓ TRẦN XE & LUỒNG VENTURI GẦM XE 3D',
       headlights: 'Đèn Pha & DRL',
       activeSpoiler: 'Cánh Gió Điện',
       rollingSpeedLabel: 'Tốc Độ Con Lăn Động',
@@ -786,12 +899,14 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       metricArch: 'Pin Thể Rắn',
     },
     configurator: {
-      sectionTitle: 'Phòng Cấu Hình Kỹ Thuật',
+      sectionTitle: 'Phòng Cấu Hình Atelier',
       selectModel: '01 / Nền Tảng Dòng Xe',
       exteriorPaint: '02 / Sơn Kim Loại Clearcoat HDRI',
-      forgedWheels: '03 / Mâm Đúc Khí Động Học',
-      brakeCalipers: '04 / Cùm Phanh Đúc 6-Piston',
-      interiorTrim: '05 / Kiến Trúc Nội Thất',
+      aeroPackage: '03 / Gói Khí Động Học Thân Vỏ',
+      forgedWheels: '04 / Cỡ Mâm & Cấu Hình Lốp',
+      wheelStyle: '05 / Kiến Trúc Mâm Đúc',
+      brakeCalipers: '06 / Cùm Phanh Đúc 6-Piston',
+      interiorTrim: '07 / Kiến Trúc Nội Thất',
       autonomousTitle: 'Gói Tự Lái Velox Pilot L3+ FSD',
       autonomousDesc:
         'Cảm biến LiDAR thể rắn gắn mui, chip kép Orin-X 508 TOPS, dẫn đường cao tốc tự động & tự đỗ xe.',
@@ -909,6 +1024,60 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       co2Avoided: 'CO₂ Đội Xe Cắt Giảm (5 Năm)',
       exportJsonBtn: 'Xuất Báo Giá JSON (UTF-8 BOM)',
       exportCsvBtn: 'Xuất Bảng Tính CSV (UTF-8 BOM)',
+    },
+    ghostArena: {
+      eyebrow: 'ĐẤU ĐỐI KHÁNG GHOST TELEMETRY ĐƯỜNG ĐUA',
+      title: 'Velox Apex-R vs Đối Thủ Hypercar — Đấu Trường Ghost Telemetry',
+      subtitle:
+        'Phủ biểu đồ tốc độ 12 chặng, lực G đỉnh cua, vùng phanh gắt, thu hồi pin kWh và chênh lệch thời gian lũy kế (±0.00s) đối đầu Porsche Taycan Turbo GT & Rimac Nevera tại Nürburgring, Laguna Seca & Suzuka GP.',
+      selectCircuit: '01 / Trường Đua Huyền Thoại',
+      selectCompetitor: '02 / Đối Thủ Ghost So Sánh',
+      selectTire: '03 / Hợp Chất Lốp Đường Đua',
+      veloxLapTime: 'Vòng Đua Velox Apex-R',
+      rivalLapTime: 'Vòng Đua Đối Thủ Ghost',
+      finalDelta: 'Chênh Lệch Thời Gian',
+      sectorsWon: 'Chặng Thắng Thế',
+      peakApexG: 'Lực G Đỉnh Cua',
+      totalRegen: 'Pin Phanh Tái Sinh',
+      topTrap: 'Tốc Độ Đỉnh',
+      chartSpeedTitle: 'Đồ Thị Tốc Độ 12 Chặng (km/h) & Vùng Phanh Gắt',
+      chartDeltaTitle: 'Chênh Lệch Thời Gian Lũy Kế (±0.00s — Âm = Velox Dẫn Trước)',
+      veloxAhead: 'VELOX DẪN TRƯỚC',
+      rivalAhead: 'ĐỐI THỦ DẪN TRƯỚC',
+      brakingBand: 'Vùng Phanh Nặng',
+      tableTitle: 'Bảng Phân Tích 12 Chặng & Telemetry Chi Tiết',
+      colSector: 'Chặng',
+      colZone: 'Góc Cua / Khu Vực',
+      colSpeed: 'Tốc Độ (km/h)',
+      colApexG: 'Lực G Cua',
+      colBraking: 'Vùng Phanh',
+      colRegen: 'Tái Sinh (kWh)',
+      colSplit: 'Lệch Chặng',
+      colCumDelta: 'Lũy Kế Δ',
+    },
+    taxShield: {
+      eyebrow: 'LÁ CHẮN THUẾ TNDN 20% & SO SÁNH PHƯƠNG ÁN SỞ HỮU (VIỆT NAM)',
+      title: 'Mua Tiền Mặt vs Thuê 5 Năm vs Khấu Hao Doanh Nghiệp CIT 20%',
+      subtitle:
+        'Tính toán chính xác lợi thế 0% lệ phí trước bạ EV Việt Nam + lá chắn thuế TNDN 20% khấu hao 5 năm so với xe xăng hạng sang 9,8 tỷ VNĐ (Porsche Panamera).',
+      citRateLabel: 'Thuế Suất Thu Nhập Doanh Nghiệp (CIT)',
+      iceBenchmarkLabel: 'Xe Xăng Hạng Sang Đối Chiếu',
+      iceBenchmarkTag: 'Porsche Panamera 9,8 Tỷ VNĐ (10% Trước bạ + 12.8 L/100km)',
+      cashTitle: 'Mua Tiền Mặt (Cá Nhân)',
+      cashSub: 'Không khấu trừ CIT • Sở hữu 100% trả thẳng',
+      leaseTitle: 'Thuê Vận Hành 5 Năm',
+      leaseSub: 'Hợp đồng 60 tháng • Khấu trừ 100% chi phí thuê vào CIT',
+      citTitle: 'Doanh Nghiệp Khấu Hao CIT 20%',
+      citSub: 'Tài sản cố định • Lá chắn thuế khấu hao 5 năm + chi phí vận hành',
+      recommendedBadge: 'CHI PHÍ RÒNG 5 NĂM TỐI ƯU NHẤT',
+      netEffective5Yr: 'Chi Phí Ròng Thực Tế 5 Năm',
+      monthlyCashflow: 'Dòng Tiền Ròng / Tháng',
+      upfrontOutflow: 'Vốn Trả Trước Ban Đầu',
+      citShieldSaved: 'Lá Chắn Thuế CIT 5 Năm',
+      vnRegFeeSaved: 'Ưu Đãi 0% Trước Bạ EV VN',
+      savingsVsIce: 'Tiết Kiệm So Với Panamera 9,8 Tỷ',
+      annualDepreciation: 'Khấu Hao Tài Sản / Năm',
+      comparisonChartTitle: 'So Sánh Chi Phí Ròng Thực Tế 5 Năm (Thấp Hơn = Hiệu Quả Vốn Cao Hơn)',
     },
     arena: {
       eyebrow: 'BẢNG ĐỐI CHIẾU KIẾN TRÚC 3 DÒNG XE',
@@ -1095,7 +1264,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — Kiến Trúc Pin Thể Rắn 800V & Showroom Trải Nghiệm Đầu Bảng.',
       specsDisclaimer:
         'Thông số vật lý, mô phỏng leo đèo, định giá thu cũ và mô hình TCO 5 năm tại Việt Nam được tính toán trực tiếp trên trình duyệt.',
-      credit: 'Showroom Hypercar Thương Mại v4.0 + .NET 10 Dealership API bởi TVT Studio (Trương Văn Tình).',
+      credit: 'Atelier Hypercar Thương Mại v5.0 + .NET 10 Dealership API bởi TVT Studio (Trương Văn Tình).',
     },
   },
 };

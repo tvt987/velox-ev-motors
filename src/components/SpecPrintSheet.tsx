@@ -103,9 +103,17 @@ export function SpecPrintSheet({
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-[#475569]">Paint / Wheels</dt>
+              <dt className="text-[#475569]">Paint / Aero Kit</dt>
               <dd className="font-semibold">
-                {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} • {spec.rim.size}&quot;
+                {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} •{' '}
+                {lang === 'vi' ? spec.aeroPackage.nameVi : spec.aeroPackage.nameEn}
+              </dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-[#475569]">Wheels</dt>
+              <dd className="font-semibold">
+                {spec.rim.size}&quot; •{' '}
+                {lang === 'vi' ? spec.wheelStyle.nameVi : spec.wheelStyle.nameEn}
               </dd>
             </div>
             <div className="flex justify-between">

@@ -143,7 +143,9 @@ export function generateSpecQuoteJson(
     },
     configuration: {
       exteriorPaint: spec.paint.nameEn,
+      aeroPackage: spec.aeroPackage.nameEn,
       forgedWheels: spec.rim.nameEn,
+      wheelStyle: spec.wheelStyle.nameEn,
       brakeCalipers: spec.caliper.nameEn,
       interiorTrim: spec.interior.nameEn,
       autonomousPilotFsd: spec.autonomousFsd,

@@ -8,7 +8,9 @@ public sealed record ConfigurationQuoteRequest(
     string InteriorId,
     bool AutonomousFsd,
     TcoOptionsRequest? Tco = null,
-    AutoLoanOptionsRequest? Loan = null);
+    AutoLoanOptionsRequest? Loan = null,
+    string AeroPackageId = "gt-standard",
+    string WheelStyleId = "aero-blade");
 
 public sealed record TcoOptionsRequest(
     int AnnualKm = 20_000,
@@ -71,4 +73,6 @@ public sealed record ConfigurationQuoteResponse(
     int EffectiveWeightKg,
     TcoSummaryResponse Tco,
     AutoLoanSummaryResponse Loan,
-    DateTimeOffset QuotedAtUtc);
+    DateTimeOffset QuotedAtUtc,
+    string AeroPackageName = "Grand Touring Standard",
+    string WheelStyleName = "Aero-Blade 21\"");

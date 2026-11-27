@@ -5,11 +5,17 @@ export type ThemeMode = 'dark' | 'light';
 export type ModelId = 'gt9' | 'crossx' | 'urbans';
 export type PaintId = 'glacier' | 'obsidian' | 'cobalt' | 'lime' | 'tungsten' | 'magma';
 export type RimSize = 19 | 20 | 21;
+export type AeroPackageId = 'gt-standard' | 'forged-carbon';
+export type WheelStyleId = 'aero-blade' | 'track-mesh';
 export type CaliperId = 'gold' | 'red' | 'lime' | 'obsidian';
 export type InteriorId = 'weavetek' | 'nappa' | 'chalk';
 export type HvacMode = 'off' | 'eco' | 'standard' | 'max';
 export type DriveMode = 'eco' | 'sport' | 'track';
 export type SurfaceCondition = 'dry' | 'wet' | 'slicks';
+export type GhostCircuitId = 'nurburgring' | 'laguna-seca' | 'suzuka-gp';
+export type GhostCompetitorId = 'taycan-turbo-gt' | 'rimac-nevera';
+export type TireCompoundId = 'cup-2r' | 'trofeo-rs';
+export type OwnershipStructureId = 'cash' | 'lease-5yr' | 'corporate-cit';
 export type StageViewMode = '3d' | 'side' | 'chassis';
 export type CameraPreset =
   | 'hero'
@@ -125,10 +131,40 @@ export interface InteriorOption {
   priceDeltaVnd: number;
 }
 
+export interface AeroPackageOption {
+  id: AeroPackageId;
+  nameEn: string;
+  nameVi: string;
+  specEn: string;
+  specVi: string;
+  priceDeltaVnd: number;
+  wltpRangeDeltaKm: number;
+  zeroToHundredDeltaSec: number;
+  aeroCdDelta: number;
+  downforceClBonus: number;
+  weightDeltaKg: number;
+}
+
+export interface WheelStyleOption {
+  id: WheelStyleId;
+  nameEn: string;
+  nameVi: string;
+  specEn: string;
+  specVi: string;
+  priceDeltaVnd: number;
+  wltpRangeDeltaKm: number;
+  zeroToHundredDeltaSec: number;
+  aeroCdDelta: number;
+  weightDeltaKg: number;
+  gripMultiplier: number;
+}
+
 export interface BuildConfig {
   modelId: ModelId;
   paintId: PaintId;
   rimSize: RimSize;
+  aeroPackageId?: AeroPackageId;
+  wheelStyleId?: WheelStyleId;
   caliperId?: CaliperId;
   interiorId: InteriorId;
   autonomousFsd: boolean;
@@ -139,6 +175,8 @@ export interface ComputedBuildSpec {
   model: EvModelSpec;
   paint: PaintOption;
   rim: RimOption;
+  aeroPackage: AeroPackageOption;
+  wheelStyle: WheelStyleOption;
   caliper: CaliperOption;
   interior: InteriorOption;
   autonomousFsd: boolean;
@@ -545,4 +583,156 @@ export interface TrackSimResult {
   socUsedPct: number;
   endSocPct: number;
   samples: TrackTelemetrySample[];
+}
+
+export interface GhostCompetitorSpec {
+  id: GhostCompetitorId;
+  name: string;
+  drivetrainEn: string;
+  drivetrainVi: string;
+  powerKw: number;
+  horsepower: number;
+  torqueNm: number;
+  curbWeightKg: number;
+  dragCd: number;
+  downforceCl: number;
+  frontalAreaM2: number;
+  batteryKwh: number;
+  topSpeedKmh: number;
+  accentHex: string;
+}
+
+export interface TireCompoundSpec {
+  id: TireCompoundId;
+  name: string;
+  brand: string;
+  specEn: string;
+  specVi: string;
+  gripMultiplier: number;
+  exitTractionBonus: number;
+  rollDragFactor: number;
+  regenBrakingBonus: number;
+}
+
+export interface GhostSectorSpec {
+  sector: number;
+  nameEn: string;
+  nameVi: string;
+  lengthKm: number;
+  straightShare: number;
+  cornerRadiusM: number;
+  brakingIntensityPct: number;
+  elevationDeltaM: number;
+  speedCapKmh: number;
+}
+
+export interface GhostCircuitSpec {
+  id: GhostCircuitId;
+  code: string;
+  nameEn: string;
+  nameVi: string;
+  countryEn: string;
+  countryVi: string;
+  lengthKm: number;
+  turns: number;
+  elevationGainM: number;
+  baseGripMu: number;
+  regenCaptureFactor: number;
+  sectors: GhostSectorSpec[];
+}
+
+export interface GhostTelemetryInput {
+  circuitId: GhostCircuitId;
+  competitorId: GhostCompetitorId;
+  tireCompoundId: TireCompoundId;
+}
+
+export interface GhostSectorTelemetry {
+  sector: number;
+  nameEn: string;
+  nameVi: string;
+  sectorLengthKm: number;
+  cumulativeDistanceKm: number;
+  distancePct: number;
+  veloxSpeedKmh: number;
+  rivalSpeedKmh: number;
+  veloxApexG: number;
+  rivalApexG: number;
+  brakingZoneIntensityPct: number;
+  brakingZoneG: number;
+  veloxRegenKwh: number;
+  rivalRegenKwh: number;
+  veloxSectorTimeSec: number;
+  rivalSectorTimeSec: number;
+  sectorDeltaSec: number;
+  cumulativeDeltaSec: number;
+}
+
+export interface GhostTelemetryResult {
+  circuit: GhostCircuitSpec;
+  competitor: GhostCompetitorSpec;
+  tireCompound: TireCompoundSpec;
+  veloxLabel: string;
+  veloxLapTimeSec: number;
+  veloxLapTimeFormatted: string;
+  rivalLapTimeSec: number;
+  rivalLapTimeFormatted: string;
+  finalDeltaSec: number;
+  finalDeltaFormatted: string;
+  winner: 'velox' | 'rival' | 'tie';
+  veloxTopSpeedKmh: number;
+  rivalTopSpeedKmh: number;
+  veloxPeakApexG: number;
+  rivalPeakApexG: number;
+  veloxTotalRegenKwh: number;
+  rivalTotalRegenKwh: number;
+  veloxSectorsWon: number;
+  rivalSectorsWon: number;
+  sectors: GhostSectorTelemetry[];
+}
+
+export interface CorporateTaxShieldInput {
+  fleetSize: number;
+  iceReferencePriceVnd: number;
+  annualKm: number;
+  electricityVndPerKwh: number;
+  petrolVndPerLiter: number;
+  evEnergyKwhPer100Km: number;
+  applyVnEvTaxExemption: boolean;
+  registrationTaxRatePct: number;
+  corporateCitRatePct: number;
+}
+
+export interface OwnershipOptionBreakdown {
+  structureId: OwnershipStructureId;
+  upfrontCashOutflowVnd: number;
+  fiveYearGrossOutflowVnd: number;
+  vnEvRegFeeSavedVnd: number;
+  citDepreciationTaxShieldVnd: number;
+  citOperatingTaxShieldVnd: number;
+  totalCitTaxShieldVnd: number;
+  estimatedResidualValue5YrVnd: number;
+  fiveYearNetEffectiveCostVnd: number;
+  monthlyNetCashflowVnd: number;
+  savingsVsIceBenchmarkVnd: number;
+}
+
+export interface CorporateTaxShieldResult {
+  fleetSize: number;
+  volumeDiscountPct: number;
+  unitMsrpVnd: number;
+  discountedUnitPriceVnd: number;
+  iceReferenceName: string;
+  iceReferenceUnitPriceVnd: number;
+  iceTotalGross5YrVnd: number;
+  iceRegistrationFee5YrVnd: number;
+  iceNetEffectiveCost5YrVnd: number;
+  iceMonthlyNetCashflowVnd: number;
+  evRegistrationFeeVnd: number;
+  vnEvRegFeeAdvantageVnd: number;
+  annualCorporateDepreciationVnd: number;
+  cashOption: OwnershipOptionBreakdown;
+  leaseOption: OwnershipOptionBreakdown;
+  corporateCitOption: OwnershipOptionBreakdown;
+  recommendedStructure: OwnershipStructureId;
 }
