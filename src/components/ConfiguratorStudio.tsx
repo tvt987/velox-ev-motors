@@ -1,0 +1,673 @@
+import { useState } from 'react';
+import type { TranslationDict } from '../data/i18n';
+import {
+  AUTONOMOUS_FSD_PRICE_VND,
+  EV_MODEL_LIST,
+  INTERIOR_OPTIONS,
+  PAINT_LIST,
+  RIM_LIST,
+} from '../data/veloxCatalog';
+import { formatCurrency } from '../engines/evPhysics';
+import type {
+  BuildConfig,
+  CameraPreset,
+  ComputedBuildSpec,
+  Currency,
+  Language,
+  StageViewMode,
+  ThemeMode,
+} from '../types/velox';
+import { EvStage3D } from './EvStage3D';
+import { EvStudioBlueprint } from './EvStudioBlueprint';
+import {
+  IconAeroWind,
+  IconBookmark,
+  IconChassis,
+  IconCheck,
+  IconCube3D,
+  IconDownload,
+  IconLidar,
+  IconOrbit,
+  IconPrinter,
+} from './Icons';
+
+interface ConfiguratorStudioProps {
+  config: BuildConfig;
+  spec: ComputedBuildSpec;
+  lang: Language;
+  currency: Currency;
+  theme: ThemeMode;
+  t: TranslationDict;
+  onUpdateConfig: (patch: Partial<BuildConfig>) => void;
+  onSaveBuild: () => void;
+  onPrintDossier: () => void;
+  onExportCsv: () => void;
+  onExportMd: () => void;
+  onBookBuild: () => void;
+}
+
+export function ConfiguratorStudio({
+  config,
+  spec,
+  lang,
+  currency,
+  theme,
+  t,
+  onUpdateConfig,
+  onSaveBuild,
+  onPrintDossier,
+  onExportCsv,
+  onExportMd,
+  onBookBuild,
+}: ConfiguratorStudioProps) {
+  const [viewMode, setViewMode] = useState<StageViewMode>('3d');
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
+  const [autoRotate, setAutoRotate] = useState(true);
+
+  const viewModes: Array<{
+    id: StageViewMode;
+    label: string;
+    Icon: typeof IconCube3D;
+  }> = [
+    { id: '3d', label: t.hero.view3d, Icon: IconCube3D },
+    { id: 'side', label: t.hero.viewSide, Icon: IconAeroWind },
+    { id: 'chassis', label: t.hero.viewChassis, Icon: IconChassis },
+  ];
+
+  const cameraPresets: Array<{ id: CameraPreset; label: string }> = [
+    { id: 'hero', label: t.hero.cameraHero },
+    { id: 'side', label: t.hero.cameraSide },
+    { id: 'top', label: t.hero.cameraTop },
+    { id: 'rear', label: t.hero.cameraRear },
+  ];
+
+  const telemetryMetrics = [
+    {
+      label: t.hero.metricZeroHundred,
+      value: `${spec.zeroToHundredSec.toFixed(2)} s`,
+      accent: spec.rim.zeroToHundredDeltaSec < 0,
+    },
+    {
+      label: t.hero.metricWltp,
+      value: `${spec.wltpRangeKm} km`,
+      accent: true,
+    },
+    {
+      label: t.hero.metricCharge,
+      value: `${spec.model.charge10to80Min} min`,
+      sub: `${spec.model.peakChargeKw} kW`,
+      accent: false,
+    },
+    {
+      label: t.hero.metricAero,
+      value: `Cd ${spec.effectiveCd.toFixed(3)}`,
+      accent: false,
+    },
+    {
+      label: t.hero.metricPower,
+      value: `${spec.model.horsepower} hp`,
+      sub: `${spec.model.torqueNm} Nm`,
+      accent: false,
+    },
+    {
+      label: t.hero.metricArch,
+      value: `${spec.model.voltageArchitecture}V SiC`,
+      sub: `${spec.model.batteryGrossKwh} kWh`,
+      accent: false,
+    },
+  ];
+
+  return (
+    <section
+      id="studio"
+      className="relative border-b border-[var(--border)] bg-[var(--bg)]"
+    >
+      <div className="mx-auto max-w-[1440px] px-4 pt-3.5 pb-10 sm:px-6 lg:px-8 lg:pt-4 lg:pb-14">
+        {/* Compact Flagship Hero Header */}
+        <div className="mb-3.5 flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-3xl">
+            <div className="mb-1 inline-flex items-center gap-2 font-mono-tech text-[11px] font-semibold tracking-[0.18em] text-[var(--lime)] uppercase">
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--lime)]" />
+              {t.hero.eyebrow}
+            </div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl lg:text-[36px] lg:leading-[1.08]">
+              {t.hero.headline}
+            </h1>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
+              {t.hero.subline}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2">
+              <div className="font-mono-tech text-[10px] tracking-[0.14em] text-[var(--muted)] uppercase">
+                {t.configurator.buildCodeLabel}
+              </div>
+              <div
+                data-testid="hero-build-code"
+                className="font-mono-tech text-sm font-bold text-[var(--ink)]"
+              >
+                {spec.buildCode}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2">
+              <div className="font-mono-tech text-[10px] tracking-[0.14em] text-[var(--muted)] uppercase">
+                {t.configurator.totalConfigured}
+              </div>
+              <div
+                data-testid="hero-total-price"
+                className="font-mono-tech text-base font-bold text-[var(--lime)] sm:text-lg"
+              >
+                {formatCurrency(spec.totalPriceVnd, currency)}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Studio Split Layout */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+          {/* Left: Interactive 3D / Blueprint Stage + Live Telemetry */}
+          <div className="min-w-0 lg:col-span-7 xl:col-span-8 lg:sticky lg:top-20">
+            <div className="stage-radial studio-grid relative overflow-hidden rounded-xl border border-[var(--border)]">
+              {/* Top Stage Bar */}
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--surface)]/75 px-3.5 py-2.5 backdrop-blur-md sm:px-4">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/40 shadow-sm"
+                    style={{ backgroundColor: spec.paint.hex }}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display text-sm font-bold text-[var(--ink)] sm:text-base">
+                        {spec.model.name}
+                      </span>
+                      <span className="rounded bg-[var(--cobalt-soft)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--cobalt-bright)]">
+                        {spec.model.code}
+                      </span>
+                      {spec.autonomousFsd && (
+                        <span className="hidden rounded bg-[var(--lime-soft)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--lime)] sm:inline-block">
+                          PILOT L3+
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-[var(--muted)]">
+                      {lang === 'vi' ? spec.model.drivetrainVi : spec.model.drivetrainEn}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Stage View Mode Switcher */}
+                <div
+                  className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5"
+                  role="tablist"
+                  aria-label="Vehicle stage view mode"
+                >
+                  {viewModes.map(({ id, label, Icon }) => {
+                    const active = viewMode === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setViewMode(id)}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--cobalt)] text-white shadow-sm'
+                            : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="hidden sm:inline">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3D Canvas / Technical Blueprint Viewport */}
+              <div className="relative h-[280px] w-full sm:h-[360px] lg:h-[390px] xl:h-[430px]">
+                {viewMode === '3d' ? (
+                  <EvStage3D
+                    spec={spec}
+                    theme={theme}
+                    lang={lang}
+                    cameraPreset={cameraPreset}
+                    autoRotate={autoRotate}
+                  />
+                ) : (
+                  <EvStudioBlueprint
+                    spec={spec}
+                    mode={viewMode}
+                    theme={theme}
+                    lang={lang}
+                  />
+                )}
+
+                {/* Subtle Studio Coordinate Watermark */}
+                <div className="pointer-events-none absolute top-3 left-3.5 hidden font-mono-tech text-[10px] tracking-[0.14em] text-[var(--muted)] uppercase sm:block">
+                  {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} • {spec.rim.size}&quot;
+                </div>
+              </div>
+
+              {/* Bottom Stage Control Strip */}
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)]/70 bg-[var(--surface)]/80 px-3.5 py-2 backdrop-blur-md sm:px-4">
+                {viewMode === '3d' ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {cameraPresets.map((preset) => {
+                        const active = cameraPreset === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => {
+                              setCameraPreset(preset.id);
+                              setAutoRotate(false);
+                            }}
+                            className={`rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
+                              active
+                                ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)] text-[var(--ink)]'
+                                : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="hidden font-mono-tech text-[10px] text-[var(--muted)] xl:inline">
+                        {t.hero.orbitHint}
+                      </span>
+                      <button
+                        type="button"
+                        aria-pressed={autoRotate}
+                        onClick={() => setAutoRotate((prev) => !prev)}
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
+                          autoRotate
+                            ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
+                            : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        <IconOrbit className="h-3.5 w-3.5" />
+                        {t.hero.autoRotate}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex w-full flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--muted)]">
+                    <span>
+                      {spec.model.lengthMm} × {spec.model.heightMm} mm • WB {spec.model.wheelbaseMm} mm
+                    </span>
+                    <span className="text-[var(--ink-secondary)]">
+                      {spec.effectiveWeightKg} kg • {spec.model.batteryGrossKwh} kWh 800V
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 6-Metric Live Engineering Telemetry Strip */}
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+              {telemetryMetrics.map((metric) => (
+                <div
+                  key={metric.label}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 transition-colors hover:border-[var(--border-strong)]"
+                >
+                  <div className="font-mono-tech text-[10px] tracking-[0.1em] text-[var(--muted)] uppercase">
+                    {metric.label}
+                  </div>
+                  <div
+                    className={`mt-1 font-mono-tech text-sm font-bold sm:text-base ${
+                      metric.accent ? 'text-[var(--lime)]' : 'text-[var(--ink)]'
+                    }`}
+                  >
+                    {metric.value}
+                  </div>
+                  {metric.sub && (
+                    <div className="mt-0.5 font-mono-tech text-[10px] text-[var(--muted)]">
+                      {metric.sub}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Right: Bespoke Specification Studio Panel */}
+          <div className="min-w-0 lg:col-span-5 xl:col-span-4">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+              <div className="mb-4 flex items-center justify-between border-b border-[var(--border)] pb-3">
+                <h2 className="font-display text-base font-bold tracking-tight text-[var(--ink)]">
+                  {t.configurator.sectionTitle}
+                </h2>
+                <span className="font-mono-tech text-[11px] text-[var(--muted)]">
+                  {spec.model.name}
+                </span>
+              </div>
+
+              <div className="space-y-5">
+                {/* 01 / Vehicle Platform */}
+                <div>
+                  <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                    {t.configurator.selectModel}
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {EV_MODEL_LIST.map((m) => {
+                      const active = config.modelId === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`model-option-${m.id}`}
+                          onClick={() => onUpdateConfig({ modelId: m.id })}
+                          className={`group flex w-full items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                            active
+                              ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)]'
+                              : 'border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-display text-sm font-bold text-[var(--ink)]">
+                                {m.name}
+                              </span>
+                              <span className="font-mono-tech text-[10px] text-[var(--muted)]">
+                                {m.wltpRangeKm} km • {m.zeroToHundredSec}s
+                              </span>
+                            </div>
+                            <p className="truncate text-xs text-[var(--ink-secondary)]">
+                              {lang === 'vi' ? m.segmentVi : m.segmentEn}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right font-mono-tech text-xs font-semibold text-[var(--ink)]">
+                            {formatCurrency(m.basePriceVnd, currency, true)}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 02 / Metallic Exterior Finish */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                      {t.configurator.exteriorPaint}
+                    </span>
+                    <span className="font-mono-tech text-[11px] text-[var(--ink-secondary)]">
+                      {spec.paint.priceDeltaVnd === 0
+                        ? t.configurator.included
+                        : `+${formatCurrency(spec.paint.priceDeltaVnd, currency, true)}`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-6 gap-2">
+                    {PAINT_LIST.map((paint) => {
+                      const active = config.paintId === paint.id;
+                      const label = lang === 'vi' ? paint.nameVi : paint.nameEn;
+                      return (
+                        <button
+                          key={paint.id}
+                          type="button"
+                          title={label}
+                          aria-label={label}
+                          aria-pressed={active}
+                          data-testid={`paint-option-${paint.id}`}
+                          onClick={() => onUpdateConfig({ paintId: paint.id })}
+                          className={`relative flex aspect-square items-center justify-center rounded-lg border-2 p-1 transition-transform cursor-pointer ${
+                            active
+                              ? 'scale-105 border-[var(--lime)] shadow-sm'
+                              : 'border-[var(--border)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <span
+                            className="block h-full w-full rounded-md border border-white/15"
+                            style={{
+                              background: `radial-gradient(circle at 30% 25%, ${paint.accentHex} 0%, ${paint.hex} 62%, #090b0f 100%)`,
+                            }}
+                          />
+                          {active && (
+                            <span className="absolute inset-0 flex items-center justify-center">
+                              <IconCheck className="h-4 w-4 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-1.5 text-xs font-medium text-[var(--ink-secondary)]">
+                    {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn}
+                  </div>
+                </div>
+
+                {/* 03 / Forged Aero Wheels */}
+                <div>
+                  <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                    {t.configurator.forgedWheels}
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {RIM_LIST.map((rim) => {
+                      const active = config.rimSize === rim.size;
+                      return (
+                        <button
+                          key={rim.size}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`rim-option-${rim.size}`}
+                          onClick={() => onUpdateConfig({ rimSize: rim.size })}
+                          className={`flex w-full items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-left transition-all cursor-pointer ${
+                            active
+                              ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)]'
+                              : 'border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 font-mono-tech text-[11px] font-bold text-[var(--ink)]"
+                              style={{ borderColor: rim.caliperHex }}
+                            >
+                              {rim.size}&quot;
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-semibold text-[var(--ink)]">
+                                {lang === 'vi' ? rim.nameVi : rim.nameEn}
+                              </div>
+                              <div className="truncate font-mono-tech text-[10px] text-[var(--muted)]">
+                                {rim.wltpRangeDeltaKm === 0
+                                  ? lang === 'vi'
+                                    ? 'WLTP tối đa'
+                                    : 'Max WLTP'
+                                  : `${rim.wltpRangeDeltaKm} km WLTP • ${rim.zeroToHundredDeltaSec}s 0–100`}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-mono-tech text-[11px] font-semibold text-[var(--ink-secondary)]">
+                            {rim.priceDeltaVnd === 0
+                              ? t.configurator.included
+                              : `+${formatCurrency(rim.priceDeltaVnd, currency, true)}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 04 / Cabin Architecture */}
+                <div>
+                  <div className="mb-2 font-mono-tech text-[11px] font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
+                    {t.configurator.interiorTrim}
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {INTERIOR_OPTIONS.map((interior) => {
+                      const active = config.interiorId === interior.id;
+                      return (
+                        <button
+                          key={interior.id}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`interior-option-${interior.id}`}
+                          onClick={() => onUpdateConfig({ interiorId: interior.id })}
+                          className={`flex w-full items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-left transition-all cursor-pointer ${
+                            active
+                              ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)]'
+                              : 'border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className="h-6 w-6 shrink-0 rounded-md border border-[var(--border-strong)]"
+                              style={{
+                                background: `linear-gradient(135deg, ${interior.swatchPrimary} 55%, ${interior.swatchSecondary} 55%)`,
+                              }}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-semibold text-[var(--ink)]">
+                                {lang === 'vi' ? interior.nameVi : interior.nameEn}
+                              </div>
+                              <div className="truncate text-[11px] text-[var(--muted)]">
+                                {lang === 'vi' ? interior.materialVi : interior.materialEn}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-mono-tech text-[11px] font-semibold text-[var(--ink-secondary)]">
+                            {interior.priceDeltaVnd === 0
+                              ? t.configurator.included
+                              : `+${formatCurrency(interior.priceDeltaVnd, currency, true)}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Velox Pilot L3+ Autonomous FSD Toggle */}
+                <button
+                  type="button"
+                  aria-pressed={config.autonomousFsd}
+                  data-testid="toggle-fsd"
+                  onClick={() =>
+                    onUpdateConfig({ autonomousFsd: !config.autonomousFsd })
+                  }
+                  className={`w-full rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                    config.autonomousFsd
+                      ? 'border-[var(--lime)] bg-[var(--lime-soft)]'
+                      : 'border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <span
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                          config.autonomousFsd
+                            ? 'border-[var(--lime)] bg-[var(--bg)] text-[var(--lime)]'
+                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
+                        }`}
+                      >
+                        <IconLidar className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <div className="text-xs font-bold text-[var(--ink)] sm:text-sm">
+                          {t.configurator.autonomousTitle}
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+                          {t.configurator.autonomousDesc}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[var(--border)]/60 pt-2">
+                    <span
+                      className={`font-mono-tech text-[10px] font-bold tracking-[0.12em] uppercase ${
+                        config.autonomousFsd ? 'text-[var(--lime)]' : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      {config.autonomousFsd
+                        ? t.configurator.autonomousIncluded
+                        : t.configurator.autonomousAdd}
+                    </span>
+                    <span className="font-mono-tech text-xs font-bold text-[var(--ink)]">
+                      +{formatCurrency(AUTONOMOUS_FSD_PRICE_VND, currency, true)}
+                    </span>
+                  </div>
+                </button>
+
+                {/* Pricing Summary & Actions */}
+                <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-4">
+                  <div className="flex items-center justify-between text-xs text-[var(--muted)]">
+                    <span>{t.configurator.optionsDelta}</span>
+                    <span className="font-mono-tech font-semibold text-[var(--ink-secondary)]">
+                      +{formatCurrency(spec.optionsPriceVnd, currency)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-semibold tracking-wide text-[var(--ink)] uppercase">
+                      {t.configurator.totalConfigured}
+                    </span>
+                    <span
+                      data-testid="panel-total-price"
+                      className="font-mono-tech text-xl font-bold text-[var(--ink)]"
+                    >
+                      {formatCurrency(spec.totalPriceVnd, currency)}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onBookBuild}
+                    className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--cobalt)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--cobalt-bright)] cursor-pointer"
+                  >
+                    {t.configurator.bookThisBuild}
+                  </button>
+
+                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="btn-save-build"
+                      onClick={onSaveBuild}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                    >
+                      <IconBookmark className="h-3.5 w-3.5 text-[var(--lime)]" />
+                      {t.configurator.saveBuild}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-print-dossier"
+                      onClick={onPrintDossier}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                    >
+                      <IconPrinter className="h-3.5 w-3.5 text-[var(--cobalt-bright)]" />
+                      {t.configurator.printDossier}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-export-csv"
+                      onClick={onExportCsv}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-mono-tech text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)] cursor-pointer"
+                    >
+                      <IconDownload className="h-3.5 w-3.5" />
+                      {t.configurator.exportCsv}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-export-md"
+                      onClick={onExportMd}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-mono-tech text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink)] cursor-pointer"
+                    >
+                      <IconDownload className="h-3.5 w-3.5" />
+                      {t.configurator.exportMd}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

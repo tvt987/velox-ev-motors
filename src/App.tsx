@@ -1,0 +1,613 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ConfiguratorStudio } from './components/ConfiguratorStudio';
+import { FinanceTcoSection } from './components/FinanceTcoSection';
+import {
+  IconBookmark,
+  IconClose,
+  IconMenu,
+  IconMoon,
+  IconSun,
+  IconVeloxMark,
+} from './components/Icons';
+import { RangePhysicsLab } from './components/RangePhysicsLab';
+import { SavedBuildsDrawer } from './components/SavedBuildsDrawer';
+import { ShowroomBookingSection } from './components/ShowroomBookingSection';
+import { SpecPrintSheet } from './components/SpecPrintSheet';
+import { TRANSLATIONS } from './data/i18n';
+import { DEFAULT_BUILD_CONFIG } from './data/veloxCatalog';
+import {
+  generateBuildMarkdown,
+  generateBuildSpecCsv,
+} from './engines/bookingEngine';
+import {
+  computeAutoLoan,
+  computeBuildSpec,
+  computeFiveYearTco,
+  simulateRealWorldRange,
+} from './engines/evPhysics';
+import type {
+  AutoLoanInput,
+  BookingRecord,
+  BuildConfig,
+  Currency,
+  Language,
+  PhysicsEnvInput,
+  SavedBuildRecord,
+  TcoInput,
+  ThemeMode,
+} from './types/velox';
+import { triggerTextDownload } from './utils/fileExport';
+
+const STORAGE_KEYS = {
+  lang: 'velox:lang',
+  currency: 'velox:currency',
+  theme: 'velox:theme',
+  savedBuilds: 'velox:savedBuilds',
+  bookings: 'velox:bookings',
+} as const;
+
+function readStorageJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function App() {
+  const [lang, setLang] = useState<Language>(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEYS.lang);
+      return saved === 'vi' ? 'vi' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+
+  const [currency, setCurrency] = useState<Currency>(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEYS.currency);
+      return saved === 'USD' ? 'USD' : 'VND';
+    } catch {
+      return 'VND';
+    }
+  });
+
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEYS.theme);
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  const [config, setConfig] = useState<BuildConfig>(DEFAULT_BUILD_CONFIG);
+
+  const [env, setEnv] = useState<PhysicsEnvInput>({
+    speedKmh: 100,
+    ambientTempC: 28,
+    hvacMode: 'standard',
+  });
+
+  const [tcoUserPrefs, setTcoUserPrefs] = useState({
+    annualKm: 20_000,
+    electricityVndPerKwh: 3_200,
+    petrolVndPerLiter: 23_500,
+    applyVnEvTaxExemption: true,
+    registrationTaxRatePct: 10,
+  });
+
+  const [loanUserPrefs, setLoanUserPrefs] = useState({
+    downPaymentPct: 20,
+    termMonths: 60,
+    annualInterestRatePct: 8.4,
+  });
+
+  const [savedBuilds, setSavedBuilds] = useState<SavedBuildRecord[]>(() =>
+    readStorageJson<SavedBuildRecord[]>(STORAGE_KEYS.savedBuilds, []),
+  );
+
+  const [bookings, setBookings] = useState<BookingRecord[]>(() =>
+    readStorageJson<BookingRecord[]>(STORAGE_KEYS.bookings, []),
+  );
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.theme, theme);
+    } catch {
+      // Ignore storage quota / privacy mode restrictions
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.lang, lang);
+    } catch {
+      // Ignore
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.currency, currency);
+    } catch {
+      // Ignore
+    }
+  }, [currency]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.savedBuilds, JSON.stringify(savedBuilds));
+    } catch {
+      // Ignore
+    }
+  }, [savedBuilds]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.bookings, JSON.stringify(bookings));
+    } catch {
+      // Ignore
+    }
+  }, [bookings]);
+
+  const notify = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // Deterministic live engineering & finance calculations
+  const spec = useMemo(() => computeBuildSpec(config), [config]);
+  const physics = useMemo(() => simulateRealWorldRange(config, env), [config, env]);
+
+  const tcoInput: TcoInput = useMemo(
+    () => ({
+      ...tcoUserPrefs,
+      petrolLPer100Km: spec.model.comparablePetrolLPer100Km,
+      comparablePetrolPriceVnd: spec.model.comparablePetrolPriceVnd,
+      evEnergyKwhPer100Km: physics.consumptionKwhPer100Km,
+    }),
+    [tcoUserPrefs, spec.model, physics.consumptionKwhPer100Km],
+  );
+
+  const tco = useMemo(
+    () => computeFiveYearTco(spec.totalPriceVnd, tcoInput),
+    [spec.totalPriceVnd, tcoInput],
+  );
+
+  const loanInput: AutoLoanInput = useMemo(
+    () => ({
+      ...loanUserPrefs,
+      vehiclePriceVnd: spec.totalPriceVnd,
+    }),
+    [loanUserPrefs, spec.totalPriceVnd],
+  );
+
+  const loan = useMemo(() => computeAutoLoan(loanInput), [loanInput]);
+
+  const handleUpdateConfig = useCallback((patch: Partial<BuildConfig>) => {
+    setConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleUpdateEnv = useCallback((patch: Partial<PhysicsEnvInput>) => {
+    setEnv((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleUpdateTcoInput = useCallback((patch: Partial<TcoInput>) => {
+    setTcoUserPrefs((prev) => ({
+      annualKm: patch.annualKm ?? prev.annualKm,
+      electricityVndPerKwh: patch.electricityVndPerKwh ?? prev.electricityVndPerKwh,
+      petrolVndPerLiter: patch.petrolVndPerLiter ?? prev.petrolVndPerLiter,
+      applyVnEvTaxExemption: patch.applyVnEvTaxExemption ?? prev.applyVnEvTaxExemption,
+      registrationTaxRatePct: patch.registrationTaxRatePct ?? prev.registrationTaxRatePct,
+    }));
+  }, []);
+
+  const handleUpdateLoanInput = useCallback((patch: Partial<AutoLoanInput>) => {
+    setLoanUserPrefs((prev) => ({
+      downPaymentPct: patch.downPaymentPct ?? prev.downPaymentPct,
+      termMonths: patch.termMonths ?? prev.termMonths,
+      annualInterestRatePct: patch.annualInterestRatePct ?? prev.annualInterestRatePct,
+    }));
+  }, []);
+
+  const handleSaveBuild = useCallback(() => {
+    const entry: SavedBuildRecord = {
+      id: `${spec.buildCode}-${Date.now()}`,
+      buildCode: spec.buildCode,
+      savedAtIso: new Date().toISOString(),
+      config: { ...config },
+      totalPriceVnd: spec.totalPriceVnd,
+      wltpRangeKm: spec.wltpRangeKm,
+      zeroToHundredSec: spec.zeroToHundredSec,
+    };
+    setSavedBuilds((prev) => [
+      entry,
+      ...prev.filter((item) => item.buildCode !== spec.buildCode),
+    ]);
+    notify(`${t.configurator.buildSavedToast} (${spec.buildCode})`);
+  }, [config, notify, spec, t.configurator.buildSavedToast]);
+
+  const handleDeleteBuild = useCallback((id: string) => {
+    setSavedBuilds((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const handleExportCsv = useCallback(() => {
+    const csv = generateBuildSpecCsv(spec, physics, tco);
+    triggerTextDownload(csv, `${spec.buildCode}-velox-specs.csv`, 'text/csv;charset=utf-8');
+    notify(`Exported ${spec.buildCode}-velox-specs.csv`);
+  }, [notify, physics, spec, tco]);
+
+  const handleExportMd = useCallback(() => {
+    const md = generateBuildMarkdown(spec, physics, tco);
+    triggerTextDownload(md, `${spec.buildCode}-velox-dossier.md`, 'text/markdown;charset=utf-8');
+    notify(`Exported ${spec.buildCode}-velox-dossier.md`);
+  }, [notify, physics, spec, tco]);
+
+  const handlePrintDossier = useCallback(() => {
+    window.print();
+  }, []);
+
+  const scrollToShowroom = useCallback(() => {
+    setMobileMenuOpen(false);
+    document.getElementById('showroom')?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
+  const navItems = [
+    { href: '#studio', label: t.nav.studio },
+    { href: '#physics', label: t.nav.physics },
+    { href: '#finance', label: t.nav.finance },
+    { href: '#showroom', label: t.nav.showroom },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+      {/* Sticky Precision Header */}
+      <header className="no-print sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          {/* Brand Wordmark */}
+          <a
+            href="#studio"
+            className="flex shrink-0 items-center gap-2.5 text-[var(--ink)] no-underline"
+          >
+            <IconVeloxMark className="h-7 w-7 text-[var(--ink)]" />
+            <div className="flex items-baseline gap-2">
+              <span className="font-display text-base font-bold tracking-[0.22em]">
+                VELOX
+              </span>
+              <span className="hidden rounded border border-[var(--border-strong)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--lime)] sm:inline-block">
+                800V
+              </span>
+            </div>
+          </a>
+
+          {/* Primary Navigation (Desktop) */}
+          <nav
+            className="hidden items-center gap-6 lg:flex"
+            aria-label="Primary sections"
+          >
+            {navItems.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="text-xs font-semibold tracking-wider text-[var(--ink-secondary)] uppercase transition-colors hover:text-[var(--ink)]"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Saved Garage Button */}
+            <button
+              type="button"
+              data-testid="btn-open-saved"
+              onClick={() => setDrawerOpen(true)}
+              className="hidden items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] sm:inline-flex cursor-pointer"
+            >
+              <IconBookmark className="h-3.5 w-3.5 text-[var(--lime)]" />
+              <span className="hidden xl:inline">{t.nav.savedBuilds}</span>
+              <span
+                data-testid="saved-count-badge"
+                className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-[var(--ink)]"
+              >
+                {savedBuilds.length}
+              </span>
+            </button>
+
+            {/* VI / EN Language Toggle */}
+            <div
+              className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 font-mono-tech text-[11px]"
+              role="group"
+              aria-label="Language switch"
+            >
+              <button
+                type="button"
+                data-testid="lang-en"
+                aria-pressed={lang === 'en'}
+                onClick={() => setLang('en')}
+                className={`rounded-md px-2 py-1 font-semibold transition-colors cursor-pointer ${
+                  lang === 'en'
+                    ? 'bg-[var(--cobalt)] text-white'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                data-testid="lang-vi"
+                aria-pressed={lang === 'vi'}
+                onClick={() => setLang('vi')}
+                className={`rounded-md px-2 py-1 font-semibold transition-colors cursor-pointer ${
+                  lang === 'vi'
+                    ? 'bg-[var(--cobalt)] text-white'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                VI
+              </button>
+            </div>
+
+            {/* VND / USD Currency Toggle */}
+            <div
+              className="hidden items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 font-mono-tech text-[11px] sm:flex"
+              role="group"
+              aria-label="Currency switch"
+            >
+              <button
+                type="button"
+                data-testid="currency-vnd"
+                aria-pressed={currency === 'VND'}
+                onClick={() => setCurrency('VND')}
+                className={`rounded-md px-2 py-1 font-semibold transition-colors cursor-pointer ${
+                  currency === 'VND'
+                    ? 'bg-[var(--surface-hover)] text-[var(--lime)]'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                VNĐ
+              </button>
+              <button
+                type="button"
+                data-testid="currency-usd"
+                aria-pressed={currency === 'USD'}
+                onClick={() => setCurrency('USD')}
+                className={`rounded-md px-2 py-1 font-semibold transition-colors cursor-pointer ${
+                  currency === 'USD'
+                    ? 'bg-[var(--surface-hover)] text-[var(--lime)]'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                USD
+              </button>
+            </div>
+
+            {/* Dark / Light Theme Switch */}
+            <button
+              type="button"
+              data-testid="theme-toggle"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <IconSun className="h-4 w-4 text-[var(--lime)]" />
+              ) : (
+                <IconMoon className="h-4 w-4 text-[var(--cobalt)]" />
+              )}
+            </button>
+
+            {/* Primary Header CTA (Desktop) */}
+            <button
+              type="button"
+              onClick={scrollToShowroom}
+              className="hidden rounded-lg bg-[var(--cobalt)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--cobalt-bright)] lg:inline-flex cursor-pointer"
+            >
+              {t.nav.bookDrive}
+            </button>
+
+            {/* Mobile Hamburger Button */}
+            <button
+              type="button"
+              data-testid="mobile-menu-toggle"
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] lg:hidden cursor-pointer"
+            >
+              {mobileMenuOpen ? (
+                <IconClose className="h-4 w-4" />
+              ) : (
+                <IconMenu className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Navigation Dropdown */}
+        {mobileMenuOpen && (
+          <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 lg:hidden">
+            <nav className="flex flex-col gap-2" aria-label="Mobile sections">
+              {navItems.map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-lg px-3 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--surface-hover)]"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+              <div className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5 font-mono-tech text-xs">
+                <button
+                  type="button"
+                  onClick={() => setCurrency('VND')}
+                  className={`rounded-md px-2.5 py-1 font-semibold cursor-pointer ${
+                    currency === 'VND'
+                      ? 'bg-[var(--surface)] text-[var(--lime)]'
+                      : 'text-[var(--muted)]'
+                  }`}
+                >
+                  VNĐ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrency('USD')}
+                  className={`rounded-md px-2.5 py-1 font-semibold cursor-pointer ${
+                    currency === 'USD'
+                      ? 'bg-[var(--surface)] text-[var(--lime)]'
+                      : 'text-[var(--muted)]'
+                  }`}
+                >
+                  USD
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setDrawerOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] cursor-pointer"
+              >
+                <IconBookmark className="h-3.5 w-3.5 text-[var(--lime)]" />
+                {t.nav.savedBuilds} ({savedBuilds.length})
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Main Content */}
+      <main className="no-print">
+        <ConfiguratorStudio
+          config={config}
+          spec={spec}
+          lang={lang}
+          currency={currency}
+          theme={theme}
+          t={t}
+          onUpdateConfig={handleUpdateConfig}
+          onSaveBuild={handleSaveBuild}
+          onPrintDossier={handlePrintDossier}
+          onExportCsv={handleExportCsv}
+          onExportMd={handleExportMd}
+          onBookBuild={scrollToShowroom}
+        />
+
+        <RangePhysicsLab
+          config={config}
+          spec={spec}
+          env={env}
+          physics={physics}
+          lang={lang}
+          t={t}
+          onUpdateEnv={handleUpdateEnv}
+        />
+
+        <FinanceTcoSection
+          spec={spec}
+          tcoInput={tcoInput}
+          tco={tco}
+          loanInput={loanInput}
+          loan={loan}
+          currency={currency}
+          t={t}
+          onUpdateTcoInput={handleUpdateTcoInput}
+          onUpdateLoanInput={handleUpdateLoanInput}
+        />
+
+        <ShowroomBookingSection
+          spec={spec}
+          bookings={bookings}
+          lang={lang}
+          currency={currency}
+          t={t}
+          onBookingCreated={(booking) =>
+            setBookings((prev) => [booking, ...prev])
+          }
+          onNotify={notify}
+        />
+      </main>
+
+      {/* Footer */}
+      <footer className="no-print border-t border-[var(--border)] bg-[var(--bg)] py-10">
+        <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <IconVeloxMark className="h-5 w-5 text-[var(--ink)]" />
+              <span className="font-display text-sm font-bold tracking-[0.18em] text-[var(--ink)]">
+                VELOX EV MOTORS
+              </span>
+            </div>
+            <p className="text-xs text-[var(--ink-secondary)]">{t.footer.tagline}</p>
+            <p className="max-w-2xl text-[11px] text-[var(--muted)]">
+              {t.footer.specsDisclaimer}
+            </p>
+          </div>
+          <div className="font-mono-tech text-xs text-[var(--muted)]">
+            {t.footer.credit}
+          </div>
+        </div>
+      </footer>
+
+      {/* Saved Builds Drawer */}
+      <SavedBuildsDrawer
+        open={drawerOpen}
+        builds={savedBuilds}
+        lang={lang}
+        currency={currency}
+        t={t}
+        onClose={() => setDrawerOpen(false)}
+        onLoadBuild={(nextConfig) => {
+          setConfig(nextConfig);
+          notify(`${t.configurator.loadBuild}: ${computeBuildSpec(nextConfig).buildCode}`);
+        }}
+        onDeleteBuild={handleDeleteBuild}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed right-4 bottom-4 z-50 rounded-lg border border-[var(--lime)]/70 bg-[var(--surface)] px-4 py-2.5 font-mono-tech text-xs font-semibold text-[var(--ink)] shadow-xl"
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* A4 Print Specification Dossier */}
+      <SpecPrintSheet
+        spec={spec}
+        physics={physics}
+        tco={tco}
+        loan={loan}
+        lang={lang}
+        currency={currency}
+      />
+    </div>
+  );
+}
