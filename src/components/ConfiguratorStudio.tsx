@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import type { TranslationDict } from '../data/i18n';
 import {
   AUTONOMOUS_FSD_PRICE_VND,
@@ -21,8 +21,9 @@ import type {
   StageViewMode,
   ThemeMode,
 } from '../types/velox';
-import { EvStage3D } from './EvStage3D';
 import { EvStudioBlueprint } from './EvStudioBlueprint';
+
+const VeloxStage3D = lazy(() => import('./VeloxStage3D'));
 import {
   IconAeroWind,
   IconBookmark,
@@ -103,16 +104,30 @@ export function ConfiguratorStudio({
     { id: 'chassis', label: t.hero.viewChassis, Icon: IconChassis },
   ];
 
-  // 7 Cinematic Showroom Camera Presets including Cockpit POV
+  // 7 Cinematic Showroom Camera Presets (Hero 3/4, Front Matrix DRL, Rear Diffuser, Gullwing Open, OLED Cockpit, X-Ray 800V Chassis, Forged Wheel)
   const cameraPresets: Array<{ id: CameraPreset; label: string }> = [
     { id: 'hero', label: t.hero.cameraHero },
     { id: 'front', label: t.hero.cameraFront },
     { id: 'rear', label: t.hero.cameraRear },
-    { id: 'roof', label: t.hero.cameraRoof },
-    { id: 'wheel', label: t.hero.cameraWheel },
-    { id: 'track', label: t.hero.cameraTrack },
+    { id: 'gullwing', label: t.hero.cameraGullwing },
     { id: 'cockpit', label: t.hero.cameraCockpit },
+    { id: 'xray', label: t.hero.cameraXray },
+    { id: 'wheel', label: t.hero.cameraWheel },
   ];
+
+  const handleSelectCameraPreset = (presetId: CameraPreset) => {
+    setCameraPreset(presetId);
+    setAutoRotate(false);
+    if (presetId === 'gullwing') {
+      setOpenDoors(true);
+      setXrayMode(false);
+    } else if (presetId === 'xray') {
+      setXrayMode(true);
+      setOpenDoors(false);
+    } else if (presetId === 'cockpit') {
+      setXrayMode(false);
+    }
+  };
 
   const lightingEnvs: Array<{ id: LightingEnv; label: string }> = [
     { id: 'obsidian', label: t.hero.lightingObsidian },
@@ -292,23 +307,32 @@ export function ConfiguratorStudio({
               {/* 3D Canvas / Technical Blueprint Viewport */}
               <div className="relative h-[290px] w-full sm:h-[365px] lg:h-[390px] xl:h-[420px]">
                 {viewMode === '3d' ? (
-                  <EvStage3D
-                    spec={spec}
-                    theme={theme}
-                    lang={lang}
-                    cameraPreset={cameraPreset}
-                    autoRotate={autoRotate}
-                    xrayMode={xrayMode}
-                    headlightsOn={headlightsOn}
-                    spoilerDeployed={spoilerDeployed}
-                    openDoors={openDoors}
-                    windTunnelOn={windTunnelOn}
-                    rollingSpeedKmh={rollingSpeedKmh}
-                    driveMode={driveMode}
-                    downforceKg={aeroTelemetry.downforceKg}
-                    powerDrawKw={aeroTelemetry.totalDrawKw}
-                    lightingEnv={lightingEnv}
-                  />
+                  <Suspense
+                    fallback={
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--stage-bg-bottom)]/70 font-mono-tech text-xs text-[var(--muted)]">
+                        <span className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--border-strong)] border-t-[var(--lime)]" />
+                        <span>INITIALIZING 800V PMREM 3D STUDIO...</span>
+                      </div>
+                    }
+                  >
+                    <VeloxStage3D
+                      spec={spec}
+                      theme={theme}
+                      lang={lang}
+                      cameraPreset={cameraPreset}
+                      autoRotate={autoRotate}
+                      xrayMode={xrayMode}
+                      headlightsOn={headlightsOn}
+                      spoilerDeployed={spoilerDeployed}
+                      openDoors={openDoors}
+                      windTunnelOn={windTunnelOn}
+                      rollingSpeedKmh={rollingSpeedKmh}
+                      driveMode={driveMode}
+                      downforceKg={aeroTelemetry.downforceKg}
+                      powerDrawKw={aeroTelemetry.totalDrawKw}
+                      lightingEnv={lightingEnv}
+                    />
+                  </Suspense>
                 ) : (
                   <EvStudioBlueprint
                     spec={spec}
@@ -379,10 +403,7 @@ export function ConfiguratorStudio({
                               type="button"
                               data-testid={`camera-preset-${preset.id}`}
                               aria-pressed={active}
-                              onClick={() => {
-                                setCameraPreset(preset.id);
-                                setAutoRotate(false);
-                              }}
+                              onClick={() => handleSelectCameraPreset(preset.id)}
                               className={`rounded-md border px-2 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
                                 active
                                   ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)] text-[var(--ink)]'

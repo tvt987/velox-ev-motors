@@ -1,0 +1,531 @@
+openapi: 3.1.0
+info:
+  title: Velox EV Motors Dealership & Telemetry API
+  version: 4.0.0
+  summary: Deterministic 800V EV pricing, 5-year Vietnam TCO/PMT, idempotent test-drive slot locking, and circuit track telemetry.
+  description: >
+    Clean Architecture .NET 10 Minimal API powering the Velox EV Motors v4.0 flagship showroom monorepo.
+    Provides server-verified vehicle configuration quotes, bank auto-loan amortization, double-booking-safe
+    test-drive reservations enforced via Idempotency-Key + Optimistic Concurrency version tokens, and
+    sector-by-sector 800V circuit physics telemetry.
+  contact:
+    name: Truong Van Tinh (TVT Studio)
+    email: tinhkun102@gmail.com
+    url: https://github.com/tvt987/velox-ev-motors
+servers:
+  - url: http://localhost:5080
+    description: Local Docker / .NET 10 Dealership API
+  - url: http://localhost:8080
+    description: Nginx Reverse Proxy (Web + API unified origin)
+tags:
+  - name: Operations
+    description: Service liveness and runtime diagnostics
+  - name: Configurator
+    description: Deterministic vehicle specification pricing, 5-year TCO, and auto-loan PMT
+  - name: Showroom
+    description: Idempotent, double-booking-safe showroom test-drive slot reservation
+  - name: Telemetry
+    description: 800V circuit physics, thermal battery derating, and regenerative braking simulator
+paths:
+  /health:
+    get:
+      tags: [Operations]
+      operationId: getHealth
+      summary: Service health probe
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/configurations/quote:
+    post:
+      tags: [Configurator]
+      operationId: computeConfigurationQuote
+      summary: Compute deterministic server-verified vehicle quote, 5-year TCO, and bank auto-loan PMT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigurationQuoteRequest"
+            example:
+              modelId: gt9
+              paintId: cobalt
+              rimSize: 20
+              caliperId: gold
+              interiorId: nappa
+              autonomousFsd: true
+              tco:
+                annualKm: 20000
+                electricityVndPerKwh: 3200
+                petrolVndPerLiter: 23500
+                evEnergyKwhPer100Km: 18.2
+                applyVnEvTaxExemption: true
+                registrationTaxRatePct: 10
+              loan:
+                tradeInCreditVnd: 500000000
+                downPaymentPct: 20
+                termMonths: 60
+                annualInterestRatePct: 8.4
+      responses:
+        "200":
+          description: Deterministic quote calculated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigurationQuoteResponse"
+        "400":
+          description: Invalid configuration parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/test-drives/reserve:
+    post:
+      tags: [Showroom]
+      operationId: reserveTestDriveSlot
+      summary: Lock a showroom test-drive slot with Idempotency-Key & Optimistic Concurrency protection
+      description: >
+        Atomically locks a showroom time window. Retrying the exact same Idempotency-Key with the
+        exact same payload returns the cached reservation with 200 OK and X-Idempotency-Replayed: true.
+        Reusing a key with a modified payload returns 422 Unprocessable Entity.
+        Competing bookings for a locked slot or stale expectedVersion tokens return 409 Conflict.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Client-generated unique idempotency token (8-128 characters, e.g. UUID v4).
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            example: velox-idem-9b2d7c10-6f88-4c11-a9e0-12a34b56c789
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReserveTestDriveRequest"
+      responses:
+        "201":
+          description: Showroom slot atomically locked and reservation created
+          headers:
+            Location:
+              description: Resource URI of the created reservation
+              schema:
+                type: string
+            ETag:
+              description: Weak ETag encoding the incremented optimistic concurrency version token
+              schema:
+                type: string
+            X-Idempotency-Replayed:
+              description: Indicates whether the response was served from the idempotency cache
+              schema:
+                type: string
+                enum: ["false"]
+            X-Velox-Version-Token:
+              description: Monotonic slot concurrency version token
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestDriveReservationResponse"
+        "200":
+          description: Cached idempotent replay of an earlier identical reservation request
+          headers:
+            ETag:
+              schema:
+                type: string
+            X-Idempotency-Replayed:
+              schema:
+                type: string
+                enum: ["true"]
+            X-Velox-Version-Token:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestDriveReservationResponse"
+        "400":
+          description: Missing Idempotency-Key header or invalid reservation fields
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Showroom slot already locked or optimistic concurrency version mismatch
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Idempotency-Key reused with a different request payload fingerprint
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /api/v1/telemetry/track-sim:
+    post:
+      tags: [Telemetry]
+      operationId: simulateTrackTelemetry
+      summary: Simulate 800V circuit lap time, cornering lateral G, thermal battery derating, torque vectoring, and regen recovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrackSimulationRequest"
+            example:
+              circuitId: nurburgring
+              modelId: gt9
+              rimSize: 21
+              autonomousFsd: true
+              driveMode: track
+              attackLaps: 2
+              startingSocPct: 92
+      responses:
+        "200":
+          description: Circuit telemetry simulation computed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackSimulationResponse"
+        "400":
+          description: Invalid circuit, vehicle, or drive mode input
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, service, version, runtime, timestampUtc]
+      properties:
+        status:
+          type: string
+          example: healthy
+        service:
+          type: string
+          example: velox-dealership-api
+        version:
+          type: string
+          example: 4.0.0
+        runtime:
+          type: string
+          example: 10.0.12
+        timestampUtc:
+          type: string
+          format: date-time
+    ConfigurationQuoteRequest:
+      type: object
+      required: [modelId, paintId, rimSize, caliperId, interiorId, autonomousFsd]
+      properties:
+        modelId:
+          type: string
+          enum: [gt9, crossx, urbans]
+        paintId:
+          type: string
+          enum: [glacier, obsidian, cobalt, lime, tungsten, magma]
+        rimSize:
+          type: integer
+          enum: [19, 20, 21]
+        caliperId:
+          type: string
+          enum: [gold, red, lime, obsidian]
+        interiorId:
+          type: string
+          enum: [weavetek, nappa, chalk]
+        autonomousFsd:
+          type: boolean
+        tco:
+          $ref: "#/components/schemas/TcoOptionsRequest"
+        loan:
+          $ref: "#/components/schemas/AutoLoanOptionsRequest"
+    TcoOptionsRequest:
+      type: object
+      properties:
+        annualKm:
+          type: integer
+          default: 20000
+        electricityVndPerKwh:
+          type: number
+          default: 3200
+        petrolVndPerLiter:
+          type: number
+          default: 23500
+        evEnergyKwhPer100Km:
+          type: number
+          default: 18.2
+        applyVnEvTaxExemption:
+          type: boolean
+          default: true
+        registrationTaxRatePct:
+          type: number
+          default: 10.0
+    AutoLoanOptionsRequest:
+      type: object
+      properties:
+        tradeInCreditVnd:
+          type: integer
+          format: int64
+          default: 0
+        downPaymentPct:
+          type: number
+          default: 20.0
+        termMonths:
+          type: integer
+          default: 60
+        annualInterestRatePct:
+          type: number
+          default: 8.4
+    TcoSummaryResponse:
+      type: object
+      required:
+        - evUpfrontRegFeeVnd
+        - petrolUpfrontRegFeeVnd
+        - registrationFeeSavedVnd
+        - evEnergy5YrVnd
+        - petrolFuel5YrVnd
+        - fuelSaved5YrVnd
+        - evMaintenance5YrVnd
+        - petrolMaintenance5YrVnd
+        - maintenanceSaved5YrVnd
+        - evTotal5YrVnd
+        - petrolTotal5YrVnd
+        - netSavings5YrVnd
+        - monthlyEnergySavingsVnd
+        - co2AvoidedTonnes
+      properties:
+        evUpfrontRegFeeVnd: { type: integer, format: int64 }
+        petrolUpfrontRegFeeVnd: { type: integer, format: int64 }
+        registrationFeeSavedVnd: { type: integer, format: int64 }
+        evEnergy5YrVnd: { type: integer, format: int64 }
+        petrolFuel5YrVnd: { type: integer, format: int64 }
+        fuelSaved5YrVnd: { type: integer, format: int64 }
+        evMaintenance5YrVnd: { type: integer, format: int64 }
+        petrolMaintenance5YrVnd: { type: integer, format: int64 }
+        maintenanceSaved5YrVnd: { type: integer, format: int64 }
+        evTotal5YrVnd: { type: integer, format: int64 }
+        petrolTotal5YrVnd: { type: integer, format: int64 }
+        netSavings5YrVnd: { type: integer, format: int64 }
+        monthlyEnergySavingsVnd: { type: integer, format: int64 }
+        co2AvoidedTonnes: { type: number }
+    AutoLoanSummaryResponse:
+      type: object
+      required:
+        - grossVehiclePriceVnd
+        - tradeInCreditVnd
+        - netVehiclePriceVnd
+        - downPaymentVnd
+        - principalVnd
+        - monthlyPaymentVnd
+        - totalInterestVnd
+        - totalPayableVnd
+        - effectiveAprPct
+      properties:
+        grossVehiclePriceVnd: { type: integer, format: int64 }
+        tradeInCreditVnd: { type: integer, format: int64 }
+        netVehiclePriceVnd: { type: integer, format: int64 }
+        downPaymentVnd: { type: integer, format: int64 }
+        principalVnd: { type: integer, format: int64 }
+        monthlyPaymentVnd: { type: integer, format: int64 }
+        totalInterestVnd: { type: integer, format: int64 }
+        totalPayableVnd: { type: integer, format: int64 }
+        effectiveAprPct: { type: number }
+    ConfigurationQuoteResponse:
+      type: object
+      required:
+        - buildCode
+        - modelId
+        - modelName
+        - totalPriceVnd
+        - totalPriceUsd
+        - tco
+        - loan
+        - quotedAtUtc
+      properties:
+        buildCode: { type: string, example: VLX-GT9-K92A }
+        modelId: { type: string }
+        modelName: { type: string }
+        paintName: { type: string }
+        rimName: { type: string }
+        caliperName: { type: string }
+        interiorName: { type: string }
+        autonomousFsd: { type: boolean }
+        basePriceVnd: { type: integer, format: int64 }
+        optionsPriceVnd: { type: integer, format: int64 }
+        totalPriceVnd: { type: integer, format: int64 }
+        totalPriceUsd: { type: integer, format: int64 }
+        depositVnd: { type: integer, format: int64 }
+        wltpRangeKm: { type: integer }
+        zeroToHundredSec: { type: number }
+        effectiveCd: { type: number }
+        effectiveWeightKg: { type: integer }
+        tco:
+          $ref: "#/components/schemas/TcoSummaryResponse"
+        loan:
+          $ref: "#/components/schemas/AutoLoanSummaryResponse"
+        quotedAtUtc: { type: string, format: date-time }
+    ReserveTestDriveRequest:
+      type: object
+      required: [showroomId, date, timeSlot, customerName, customerEmail, customerPhone, modelId, buildCode]
+      properties:
+        showroomId:
+          type: string
+          enum: [hcmc, hanoi, danang]
+        date:
+          type: string
+          format: date
+          example: "2026-12-20"
+        timeSlot:
+          type: string
+          enum: ["09:00", "10:30", "13:30", "15:00", "16:30", "18:00"]
+        customerName: { type: string, minLength: 2 }
+        customerEmail: { type: string, format: email }
+        customerPhone: { type: string, minLength: 8 }
+        modelId:
+          type: string
+          enum: [gt9, crossx, urbans]
+        buildCode: { type: string }
+        depositRequested:
+          type: boolean
+          default: true
+        expectedVersion:
+          type: ["integer", "null"]
+          format: int64
+          description: Optional optimistic concurrency version token expected by the caller
+    TestDriveReservationResponse:
+      type: object
+      required:
+        - reservationId
+        - showroomId
+        - date
+        - timeSlot
+        - versionToken
+        - idempotencyKey
+        - idempotentReplay
+        - createdAtUtc
+      properties:
+        reservationId: { type: string, example: VLX-HC-4812 }
+        showroomId: { type: string }
+        showroomName: { type: string }
+        date: { type: string }
+        timeSlot: { type: string }
+        customerName: { type: string }
+        customerEmail: { type: string }
+        customerPhone: { type: string }
+        modelId: { type: string }
+        buildCode: { type: string }
+        depositRequested: { type: boolean }
+        depositAmountVnd: { type: integer, format: int64 }
+        vietQrMemo: { type: string }
+        versionToken: { type: integer, format: int64 }
+        idempotencyKey: { type: string }
+        idempotentReplay: { type: boolean }
+        createdAtUtc: { type: string, format: date-time }
+    TrackSimulationRequest:
+      type: object
+      required: [circuitId]
+      properties:
+        circuitId:
+          type: string
+          enum: [saigon-wet, dainam-dry, nurburgring]
+        modelId:
+          type: string
+          enum: [gt9, crossx, urbans]
+          default: gt9
+        rimSize:
+          type: integer
+          enum: [19, 20, 21]
+          default: 20
+        autonomousFsd:
+          type: boolean
+          default: true
+        driveMode:
+          type: string
+          enum: [eco, sport, track]
+          default: track
+        attackLaps:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 2
+        startingSocPct:
+          type: integer
+          minimum: 20
+          maximum: 100
+          default: 92
+        ambientTempOverrideC:
+          type: ["number", "null"]
+    TrackTelemetrySample:
+      type: object
+      properties:
+        distancePct: { type: number }
+        distanceKm: { type: number }
+        speedKmh: { type: number }
+        lateralG: { type: number }
+        socPct: { type: number }
+        batteryTempC: { type: number }
+        frontTorquePct: { type: integer }
+        regenKw: { type: integer }
+        sector: { type: integer }
+    TrackSimulationResponse:
+      type: object
+      required:
+        - circuitId
+        - lapTimeSec
+        - lapTimeFormatted
+        - peakLateralG
+        - thermalDeratingPct
+        - frontTorquePct
+        - rearTorquePct
+        - regenRecoveredKwh
+        - samples
+      properties:
+        circuitId: { type: string }
+        circuitName: { type: string }
+        surfaceCondition: { type: string }
+        circuitLengthKm: { type: number }
+        modelId: { type: string }
+        driveMode: { type: string }
+        attackLaps: { type: integer }
+        lapTimeSec: { type: number }
+        lapTimeFormatted: { type: string, example: "7:14.22" }
+        sectorTimesSec:
+          type: array
+          items: { type: number }
+        topSpeedKmh: { type: integer }
+        avgSpeedKmh: { type: number }
+        peakLateralG: { type: number }
+        avgLateralG: { type: number }
+        peakDownforceKg: { type: integer }
+        batteryTempStartC: { type: number }
+        batteryPeakTempC: { type: number }
+        thermalDeratingPct: { type: number }
+        sustainedPowerKw: { type: integer }
+        frontTorquePct: { type: integer }
+        rearTorquePct: { type: integer }
+        grossLapEnergyKwh: { type: number }
+        regenRecoveredKwh: { type: number }
+        netLapEnergyKwh: { type: number }
+        regenEfficiencyPct: { type: number }
+        socUsedPct: { type: number }
+        endSocPct: { type: number }
+        samples:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackTelemetrySample"
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errorCode: { type: string }
+        currentVersionToken: { type: integer, format: int64 }

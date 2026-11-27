@@ -11,9 +11,19 @@ export type HvacMode = 'off' | 'eco' | 'standard' | 'max';
 export type DriveMode = 'eco' | 'sport' | 'track';
 export type SurfaceCondition = 'dry' | 'wet' | 'slicks';
 export type StageViewMode = '3d' | 'side' | 'chassis';
-export type CameraPreset = 'hero' | 'front' | 'rear' | 'roof' | 'wheel' | 'track' | 'cockpit';
+export type CameraPreset =
+  | 'hero'
+  | 'front'
+  | 'rear'
+  | 'roof'
+  | 'wheel'
+  | 'track'
+  | 'cockpit'
+  | 'gullwing'
+  | 'xray';
 export type LightingEnv = 'obsidian' | 'tunnel' | 'alpine';
 export type ShowroomId = 'hcmc' | 'hanoi' | 'danang';
+export type CircuitId = 'saigon-wet' | 'dainam-dry' | 'nurburgring';
 
 export type RouteId =
   | 'hcm-phanthiet'
@@ -455,4 +465,84 @@ export interface FleetLeasingResult {
   fleetCo2Avoided5YrTonnes: number;
   ev5YrTotalCostVnd: number;
   petrol5YrTotalCostVnd: number;
+}
+
+export interface CircuitSectorSpec {
+  sector: 1 | 2 | 3;
+  nameEn: string;
+  nameVi: string;
+  lengthKm: number;
+  straightShare: number;
+  cornerRadiusM: number;
+  brakingZones: number;
+  elevationDeltaM: number;
+  speedCapKmh: number;
+}
+
+export interface CircuitSpec {
+  id: CircuitId;
+  code: string;
+  nameEn: string;
+  nameVi: string;
+  locationEn: string;
+  locationVi: string;
+  surfaceCondition: SurfaceCondition;
+  surfaceLabelEn: string;
+  surfaceLabelVi: string;
+  lengthKm: number;
+  turns: number;
+  elevationGainM: number;
+  ambientTempC: number;
+  gripMu: number;
+  regenCaptureFactor: number;
+  thermalStressIndex: number;
+  referenceRecordSec: number;
+  sectors: CircuitSectorSpec[];
+}
+
+export interface TrackSimInput {
+  circuitId: CircuitId;
+  driveMode: DriveMode;
+  attackLaps: number;
+  startingSocPct: number;
+  ambientTempOverrideC?: number;
+}
+
+export interface TrackTelemetrySample {
+  distancePct: number;
+  distanceKm: number;
+  speedKmh: number;
+  lateralG: number;
+  socPct: number;
+  batteryTempC: number;
+  frontTorquePct: number;
+  regenKw: number;
+  sector: 1 | 2 | 3;
+}
+
+export interface TrackSimResult {
+  circuit: CircuitSpec;
+  driveMode: DriveMode;
+  attackLaps: number;
+  lapTimeSec: number;
+  lapTimeFormatted: string;
+  sectorTimesSec: [number, number, number];
+  topSpeedKmh: number;
+  avgSpeedKmh: number;
+  peakLateralG: number;
+  avgLateralG: number;
+  peakDownforceKg: number;
+  batteryTempStartC: number;
+  batteryPeakTempC: number;
+  thermalDeratingPct: number;
+  sustainedPowerKw: number;
+  frontTorquePct: number;
+  rearTorquePct: number;
+  grossLapEnergyKwh: number;
+  regenRecoveredKwh: number;
+  netLapEnergyKwh: number;
+  regenEfficiencyPct: number;
+  socUsedPct: number;
+  endSocPct: number;
+  samples: TrackTelemetrySample[];
 }

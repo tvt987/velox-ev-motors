@@ -317,3 +317,12 @@ export function IconBrakeCaliper(props: IconProps) {
     </svg>
   );
 }
+
+export function IconTrackCircuit(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M4.5 14.5C2.8 14.5 2.5 12.2 3.8 10.8L8.2 6.2C9.4 4.9 11.4 4.2 13.4 4.6C16.2 5.2 17.4 7.7 16.6 10.2C15.9 12.3 14.1 13.4 12.1 13.1C10.5 12.8 9.6 11.4 8.2 11.6C6.9 11.8 6.2 14.5 4.5 14.5Z" />
+      <circle cx="13.5" cy="7.5" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}

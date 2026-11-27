@@ -1,0 +1,81 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: velox-web
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - velox-net
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: velox-dealership-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=velox_dealership;Username=velox;Password=velox_dev_secret
+      ConnectionStrings__Redis: redis:6379
+    ports:
+      - "5080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - velox-net
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: velox-postgres
+    environment:
+      POSTGRES_DB: velox_dealership
+      POSTGRES_USER: velox
+      POSTGRES_PASSWORD: velox_dev_secret
+    volumes:
+      - velox-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U velox -d velox_dealership"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - velox-net
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: velox-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - velox-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - velox-net
+    restart: unless-stopped
+
+networks:
+  velox-net:
+    driver: bridge
+
+volumes:
+  velox-pg-data:
+  velox-redis-data:

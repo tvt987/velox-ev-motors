@@ -3,6 +3,7 @@ import type { Language } from '../types/velox';
 export interface TranslationDict {
   nav: {
     studio: string;
+    circuit: string;
     launch: string;
     arena: string;
     physics: string;
@@ -24,10 +25,12 @@ export interface TranslationDict {
     cameraHero: string;
     cameraFront: string;
     cameraRear: string;
+    cameraGullwing: string;
     cameraRoof: string;
     cameraWheel: string;
     cameraTrack: string;
     cameraCockpit: string;
+    cameraXray: string;
     xrayMode: string;
     xrayHudLabel: string;
     doorsToggle: string;
@@ -120,6 +123,39 @@ export interface TranslationDict {
     chartSpeedLegend: string;
     chartGForceLegend: string;
     chartTorqueLegend: string;
+  };
+  trackLab: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    selectCircuit: string;
+    driveModeLabel: string;
+    attackLapsLabel: string;
+    lapsUnit: string;
+    startingSocLabel: string;
+    predictedLapTime: string;
+    sectorSplits: string;
+    peakLateralG: string;
+    avgCornerG: string;
+    thermalDerating: string;
+    packPeakTemp: string;
+    sustainedPower: string;
+    torqueVectorSplit: string;
+    frontAxle: string;
+    rearAxle: string;
+    regenRecovery: string;
+    netLapEnergy: string;
+    endSocLabel: string;
+    topTrapSpeed: string;
+    peakDownforce: string;
+    traceTitle: string;
+    traceSpeedLegend: string;
+    traceGForceLegend: string;
+    traceSocLegend: string;
+    circuitLength: string;
+    circuitTurns: string;
+    circuitElevation: string;
+    circuitAmbient: string;
   };
   fleet: {
     eyebrow: string;
@@ -322,6 +358,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
   en: {
     nav: {
       studio: '3D Studio',
+      circuit: 'Circuit Lab',
       launch: 'Launch Dyno',
       arena: 'Spec Arena',
       physics: 'Range Lab',
@@ -332,22 +369,24 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       bookDrive: 'Book Drive',
     },
     hero: {
-      eyebrow: 'VELOX v3.0 HYPERCAR • 800V SOLID-STATE ARCHITECTURE',
+      eyebrow: 'VELOX v4.0 HYPERCAR • 800V SOLID-STATE & .NET 10 DEALERSHIP ENGINE',
       headline: 'Engineered Silence. Unfiltered Velocity.',
       subline:
-        'Command studio HDRI clearcoat reflections, articulated gullwing doors, live OLED cockpit POV, Cd 0.19 wind-tunnel streamlines, 2.1s Launch Control telemetry, and Vietnam 350 kW Supercharger routing.',
-      orbitHint: 'Drag 360° • 7 presets',
+        'Command sculpted widebody PMREM clearcoat reflections, Matrix LED DRL optics, full-width Red OLED tailbar, velocity-responsive active aero wing, articulated gullwing doors, OLED cockpit POV, and Nürburgring track telemetry.',
+      orbitHint: 'Drag 360° • 7 cinematic angles',
       view3d: '3D Studio',
       viewSide: 'Aero Profile',
       viewChassis: '800V Chassis',
       autoRotate: 'Turntable',
       cameraHero: 'Hero 3/4',
-      cameraFront: 'Front DRL',
-      cameraRear: 'Rear Aero',
+      cameraFront: 'Front Matrix DRL',
+      cameraRear: 'Rear Diffuser',
+      cameraGullwing: 'Gullwing Open',
       cameraRoof: 'Glass Roof',
       cameraWheel: 'Forged Wheel',
       cameraTrack: 'Track Low',
-      cameraCockpit: 'Cockpit POV',
+      cameraCockpit: 'OLED Cockpit',
+      cameraXray: 'X-Ray 800V Chassis',
       xrayMode: 'X-Ray 800V',
       xrayHudLabel: 'X-RAY ACTIVE • 118 kWh SOLID-STATE • e-AWD TORQUE VECTORING',
       doorsToggle: 'Gullwing Doors',
@@ -444,6 +483,40 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       chartSpeedLegend: 'Speed (km/h)',
       chartGForceLegend: 'G-Force (G)',
       chartTorqueLegend: 'Torque (Nm)',
+    },
+    trackLab: {
+      eyebrow: '800V CIRCUIT TELEMETRY & DYNAMIC DRIVE LAB',
+      title: 'Interactive Circuit Performance & Telemetry Simulator',
+      subtitle:
+        'Benchmark your configured Velox across Saigon Street Wet, Dai Nam GP Dry, and Nürburgring Nordschleife — modeling cornering lateral G, thermal battery derating, 800V e-AWD torque vectoring, and regenerative braking energy recovery.',
+      selectCircuit: '01 / Select Benchmark Circuit',
+      driveModeLabel: '02 / Chassis & Inverter Drive Mode',
+      attackLapsLabel: '03 / Consecutive Hot Laps',
+      lapsUnit: 'laps',
+      startingSocLabel: '04 / Starting Battery SOC',
+      predictedLapTime: 'Predicted Lap Time',
+      sectorSplits: 'Sector Splits (S1 / S2 / S3)',
+      peakLateralG: 'Peak Cornering G',
+      avgCornerG: 'Avg Lateral Load',
+      thermalDerating: 'Thermal Battery Derating',
+      packPeakTemp: 'Peak Cell Temp',
+      sustainedPower: 'Sustained Output',
+      torqueVectorSplit: '800V e-AWD Torque Vectoring Split',
+      frontAxle: 'Front SiC Axle',
+      rearAxle: 'Rear SiC Axle',
+      regenRecovery: 'Regen Braking Recovery',
+      netLapEnergy: 'Net Lap Consumption',
+      endSocLabel: 'Finish Battery SOC',
+      topTrapSpeed: 'Top Trap Speed',
+      peakDownforce: 'Peak Active Aero DF',
+      traceTitle: 'Lap Telemetry Trace — Speed (km/h), Lateral G-Force & Battery SOC (%)',
+      traceSpeedLegend: 'Speed (km/h)',
+      traceGForceLegend: 'Lateral G (G)',
+      traceSocLegend: 'Battery SOC (%)',
+      circuitLength: 'Length',
+      circuitTurns: 'Corners',
+      circuitElevation: 'Elevation',
+      circuitAmbient: 'Ambient',
     },
     fleet: {
       eyebrow: 'CORPORATE FLEET & EXECUTIVE EV LEASING ROI (VIETNAM)',
@@ -651,12 +724,13 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — 800V Solid-State Electric Architecture & Flagship Showroom.',
       specsDisclaimer:
         'Physics telemetry, route elevation climb, trade-in indices, and Vietnam 5-year TCO models are computed deterministically client-side.',
-      credit: 'Flagship Hypercar Showroom v3.0 by TVT Studio (Truong Van Tinh).',
+      credit: 'Flagship Hypercar Showroom v4.0 + .NET 10 Dealership API by TVT Studio (Truong Van Tinh).',
     },
   },
   vi: {
     nav: {
       studio: 'Studio 3D',
+      circuit: 'Đường Đua',
       launch: 'Đề Pa 0-100',
       arena: 'So Sánh Xe',
       physics: 'Vật Lý Pin',
@@ -667,22 +741,24 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       bookDrive: 'Đặt Lái Thử',
     },
     hero: {
-      eyebrow: 'VELOX v3.0 HYPERCAR • KIẾN TRÚC PIN THỂ RẮN 800V',
+      eyebrow: 'VELOX v4.0 HYPERCAR • PIN THỂ RẮN 800V & .NET 10 DEALERSHIP ENGINE',
       headline: 'Tĩnh Lặng Tuyệt Đối. Tốc Độ Thuần Khiết.',
       subline:
-        'Trải nghiệm sơn phủ clearcoat HDRI studio, cửa cánh chim Gullwing 3D, khoang lái OLED POV trực tiếp, hầm gió khí động học Cd 0.19, bệ thử Launch Control 2.1s và siêu sạc 350 kW xuyên Việt.',
-      orbitHint: 'Kéo xoay 360° • 7 góc máy',
+        'Khám phá thân xe widebody phủ clearcoat PMREM, đèn Matrix LED DRL pha lê, dải đèn hậu Red OLED nguyên khối, cánh gió chủ động theo tốc độ, cửa Gullwing, khoang lái OLED POV và mô phỏng đường đua Nürburgring.',
+      orbitHint: 'Kéo xoay 360° • 7 góc quay điện ảnh',
       view3d: 'Studio 3D',
       viewSide: 'Khí Động Học',
       viewChassis: 'Khung Gầm 800V',
       autoRotate: 'Xoay Tự Động',
       cameraHero: 'Hero 3/4',
-      cameraFront: 'Đèn DRL Trước',
-      cameraRear: 'Đuôi Khí Động',
+      cameraFront: 'Đèn Matrix DRL',
+      cameraRear: 'Bộ Khuếch Tán Sau',
+      cameraGullwing: 'Mở Cửa Gullwing',
       cameraRoof: 'Mui Kính',
       cameraWheel: 'Mâm Đúc',
       cameraTrack: 'Góc Đua Thấp',
-      cameraCockpit: 'Khoang Lái POV',
+      cameraCockpit: 'Khoang Lái OLED',
+      cameraXray: 'Khung Gầm X-Ray 800V',
       xrayMode: 'X-Ray 800V',
       xrayHudLabel: 'X-RAY ĐANG BẬT • PIN THỂ RẮN 118 kWh • e-AWD PHÂN BỔ MÔ-MEN',
       doorsToggle: 'Cửa Gullwing',
@@ -779,6 +855,40 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       chartSpeedLegend: 'Tốc Độ (km/h)',
       chartGForceLegend: 'Lực G (G)',
       chartTorqueLegend: 'Mô-Men (Nm)',
+    },
+    trackLab: {
+      eyebrow: 'PHÒNG TELEMETRY ĐƯỜNG ĐUA 800V & ĐỘNG LỰC HỌC',
+      title: 'Mô Phỏng Hiệu Năng Trường Đua & Telemetry Chặng',
+      subtitle:
+        'Đo kiểm cấu hình Velox của bạn trên Đường Phố Sài Gòn Ướt, Trường Đua Đại Nam GP Khô và Nürburgring Nordschleife — tính lực G vào cua, suy giảm nhiệt pin, phân bổ mô-men 800V và thu hồi phanh tái sinh.',
+      selectCircuit: '01 / Chọn Trường Đua Kiểm Chứng',
+      driveModeLabel: '02 / Chế Độ Khung Gầm & Biến Tần',
+      attackLapsLabel: '03 / Số Vòng Tấn Công Liên Tiếp',
+      lapsUnit: 'vòng',
+      startingSocLabel: '04 / Mức Pin Xuất Phát (SOC)',
+      predictedLapTime: 'Thời Gian Vòng Dự Kiến',
+      sectorSplits: 'Thành Tích Chặng (S1 / S2 / S3)',
+      peakLateralG: 'Đỉnh Lực G Vào Cua',
+      avgCornerG: 'Lực G Ngang TB',
+      thermalDerating: 'Suy Giảm Nhiệt Pin',
+      packPeakTemp: 'Nhiệt Đỉnh Cell Pin',
+      sustainedPower: 'Công Suất Duy Trì',
+      torqueVectorSplit: 'Phân Bổ Mô-Men 800V e-AWD',
+      frontAxle: 'Cầu Trước SiC',
+      rearAxle: 'Cầu Sau SiC',
+      regenRecovery: 'Thu Hồi Phanh Tái Sinh',
+      netLapEnergy: 'Tiêu Thụ Ròng / Vòng',
+      endSocLabel: 'Pin Sau Phiên Chạy',
+      topTrapSpeed: 'Tốc Độ Đỉnh Đoạn Thẳng',
+      peakDownforce: 'Lực Ép Khí Động Đỉnh',
+      traceTitle: 'Đồ Thị Telemetry Vòng Đua — Tốc Độ (km/h), Lực G Ngang & Pin SOC (%)',
+      traceSpeedLegend: 'Tốc Độ (km/h)',
+      traceGForceLegend: 'Lực G Ngang (G)',
+      traceSocLegend: 'Pin SOC (%)',
+      circuitLength: 'Chiều Dài',
+      circuitTurns: 'Số Cua',
+      circuitElevation: 'Độ Chênh Cao',
+      circuitAmbient: 'Nhiệt Độ',
     },
     fleet: {
       eyebrow: 'THUÊ XE DOANH NGHIỆP & ROI ĐỘI XE ĐIỆN VIỆT NAM',
@@ -985,7 +1095,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — Kiến Trúc Pin Thể Rắn 800V & Showroom Trải Nghiệm Đầu Bảng.',
       specsDisclaimer:
         'Thông số vật lý, mô phỏng leo đèo, định giá thu cũ và mô hình TCO 5 năm tại Việt Nam được tính toán trực tiếp trên trình duyệt.',
-      credit: 'Showroom Hypercar Thương Mại v3.0 bởi TVT Studio (Trương Văn Tình).',
+      credit: 'Showroom Hypercar Thương Mại v4.0 + .NET 10 Dealership API bởi TVT Studio (Trương Văn Tình).',
     },
   },
 };

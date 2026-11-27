@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ConfiguratorStudio } from './components/ConfiguratorStudio';
-import { FinanceTcoSection } from './components/FinanceTcoSection';
 import {
   IconBookmark,
   IconClose,
@@ -11,11 +10,28 @@ import {
 } from './components/Icons';
 import { LaunchControlLab } from './components/LaunchControlLab';
 import { RangePhysicsLab } from './components/RangePhysicsLab';
-import { RoutePlannerSection } from './components/RoutePlannerSection';
-import { SavedBuildsDrawer } from './components/SavedBuildsDrawer';
-import { ShowroomBookingSection } from './components/ShowroomBookingSection';
 import { SpecArenaSection } from './components/SpecArenaSection';
-import { SpecPrintSheet } from './components/SpecPrintSheet';
+
+const TrackTelemetryLab = lazy(() =>
+  import('./components/TrackTelemetryLab').then((m) => ({ default: m.TrackTelemetryLab })),
+);
+const RoutePlannerSection = lazy(() =>
+  import('./components/RoutePlannerSection').then((m) => ({ default: m.RoutePlannerSection })),
+);
+const FinanceTcoSection = lazy(() =>
+  import('./components/FinanceTcoSection').then((m) => ({ default: m.FinanceTcoSection })),
+);
+const ShowroomBookingSection = lazy(() =>
+  import('./components/ShowroomBookingSection').then((m) => ({
+    default: m.ShowroomBookingSection,
+  })),
+);
+const SavedBuildsDrawer = lazy(() =>
+  import('./components/SavedBuildsDrawer').then((m) => ({ default: m.SavedBuildsDrawer })),
+);
+const SpecPrintSheet = lazy(() =>
+  import('./components/SpecPrintSheet').then((m) => ({ default: m.SpecPrintSheet })),
+);
 import { TRANSLATIONS } from './data/i18n';
 import { DEFAULT_BUILD_CONFIG } from './data/veloxCatalog';
 import {
@@ -376,6 +392,7 @@ export function App() {
 
   const navItems = [
     { href: '#studio', label: t.nav.studio },
+    { href: '#circuit-telemetry', label: t.nav.circuit },
     { href: '#launch-control', label: t.nav.launch },
     { href: '#arena', label: t.nav.arena },
     { href: '#physics', label: t.nav.physics },
@@ -628,6 +645,22 @@ export function App() {
           onBookBuild={scrollToShowroom}
         />
 
+        <Suspense
+          fallback={
+            <section className="border-b border-[var(--border)] bg-[var(--bg)] py-16 text-center font-mono-tech text-xs text-[var(--muted)]">
+              LOADING CIRCUIT TELEMETRY ENGINE...
+            </section>
+          }
+        >
+          <TrackTelemetryLab
+            spec={spec}
+            driveMode={driveMode}
+            onChangeDriveMode={setDriveMode}
+            lang={lang}
+            t={t}
+          />
+        </Suspense>
+
         <LaunchControlLab
           spec={spec}
           driveMode={driveMode}
@@ -653,49 +686,51 @@ export function App() {
           onUpdateEnv={handleUpdateEnv}
         />
 
-        <RoutePlannerSection
-          spec={spec}
-          input={routeInput}
-          plan={routePlan}
-          lang={lang}
-          currency={currency}
-          t={t}
-          onUpdateInput={handleUpdateRouteInput}
-        />
+        <Suspense fallback={null}>
+          <RoutePlannerSection
+            spec={spec}
+            input={routeInput}
+            plan={routePlan}
+            lang={lang}
+            currency={currency}
+            t={t}
+            onUpdateInput={handleUpdateRouteInput}
+          />
 
-        <FinanceTcoSection
-          spec={spec}
-          tcoInput={tcoInput}
-          tco={tco}
-          tradeInInput={tradeInInput}
-          tradeIn={tradeIn}
-          loanInput={loanInput}
-          loan={loan}
-          fleetInput={fleetInput}
-          fleet={fleet}
-          lang={lang}
-          currency={currency}
-          t={t}
-          onUpdateTcoInput={handleUpdateTcoInput}
-          onUpdateTradeInInput={handleUpdateTradeInInput}
-          onUpdateLoanInput={handleUpdateLoanInput}
-          onUpdateFleetInput={handleUpdateFleetInput}
-          onExportQuoteJson={handleExportQuoteJson}
-          onExportFleetCsv={handleExportFleetCsv}
-        />
+          <FinanceTcoSection
+            spec={spec}
+            tcoInput={tcoInput}
+            tco={tco}
+            tradeInInput={tradeInInput}
+            tradeIn={tradeIn}
+            loanInput={loanInput}
+            loan={loan}
+            fleetInput={fleetInput}
+            fleet={fleet}
+            lang={lang}
+            currency={currency}
+            t={t}
+            onUpdateTcoInput={handleUpdateTcoInput}
+            onUpdateTradeInInput={handleUpdateTradeInInput}
+            onUpdateLoanInput={handleUpdateLoanInput}
+            onUpdateFleetInput={handleUpdateFleetInput}
+            onExportQuoteJson={handleExportQuoteJson}
+            onExportFleetCsv={handleExportFleetCsv}
+          />
 
-        <ShowroomBookingSection
-          spec={spec}
-          bookings={bookings}
-          lang={lang}
-          currency={currency}
-          t={t}
-          onBookingCreated={(booking) =>
-            setBookings((prev) => [booking, ...prev])
-          }
-          onPrintProForma={handlePrintDossier}
-          onNotify={notify}
-        />
+          <ShowroomBookingSection
+            spec={spec}
+            bookings={bookings}
+            lang={lang}
+            currency={currency}
+            t={t}
+            onBookingCreated={(booking) =>
+              setBookings((prev) => [booking, ...prev])
+            }
+            onPrintProForma={handlePrintDossier}
+            onNotify={notify}
+          />
+        </Suspense>
       </main>
 
       {/* Footer */}
@@ -719,22 +754,26 @@ export function App() {
         </div>
       </footer>
 
-      {/* Persistent Vault Drawer (Saved Configurations & Reservations) */}
-      <SavedBuildsDrawer
-        open={drawerOpen}
-        builds={savedBuilds}
-        bookings={bookings}
-        lang={lang}
-        currency={currency}
-        t={t}
-        onClose={() => setDrawerOpen(false)}
-        onLoadBuild={(nextConfig) => {
-          setConfig(nextConfig);
-          notify(`${t.configurator.loadBuild}: ${computeBuildSpec(nextConfig).buildCode}`);
-        }}
-        onDeleteBuild={handleDeleteBuild}
-        onDeleteBooking={handleDeleteBooking}
-      />
+      {/* Persistent Vault Drawer (Lazy-loaded on open) */}
+      {drawerOpen && (
+        <Suspense fallback={null}>
+          <SavedBuildsDrawer
+            open={drawerOpen}
+            builds={savedBuilds}
+            bookings={bookings}
+            lang={lang}
+            currency={currency}
+            t={t}
+            onClose={() => setDrawerOpen(false)}
+            onLoadBuild={(nextConfig) => {
+              setConfig(nextConfig);
+              notify(`${t.configurator.loadBuild}: ${computeBuildSpec(nextConfig).buildCode}`);
+            }}
+            onDeleteBuild={handleDeleteBuild}
+            onDeleteBooking={handleDeleteBooking}
+          />
+        </Suspense>
+      )}
 
       {/* Toast Notification */}
       {toast && (
@@ -747,18 +786,20 @@ export function App() {
         </div>
       )}
 
-      {/* Printable A4 Showroom Pro-Forma Dossier */}
-      <SpecPrintSheet
-        spec={spec}
-        physics={physics}
-        routePlan={routePlan}
-        tradeIn={tradeIn}
-        tco={tco}
-        loan={loan}
-        latestBooking={bookings[0]}
-        lang={lang}
-        currency={currency}
-      />
+      {/* Printable A4 Showroom Pro-Forma Dossier (Lazy-loaded) */}
+      <Suspense fallback={null}>
+        <SpecPrintSheet
+          spec={spec}
+          physics={physics}
+          routePlan={routePlan}
+          tradeIn={tradeIn}
+          tco={tco}
+          loan={loan}
+          latestBooking={bookings[0]}
+          lang={lang}
+          currency={currency}
+        />
+      </Suspense>
     </div>
   );
 }

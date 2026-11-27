@@ -8,3 +8,10 @@ dist
 dist-ssr
 *.local
 .DS_Store
+
+# .NET build & test artifacts
+backend/**/bin/
+backend/**/obj/
+TestResults/
+*.user
+*.suo
