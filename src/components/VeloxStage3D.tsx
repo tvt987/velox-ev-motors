@@ -711,9 +711,16 @@ function buildVeloxHypercarGroup(
   const cockpitPovCowl = new THREE.Group();
   cockpitPovCowl.visible = false;
   const alcantaraMat = new THREE.MeshStandardMaterial({
-    color: 0x0b0f17,
-    roughness: 0.88,
-    metalness: 0.08,
+    color: 0x05080f,
+    roughness: 0.96,
+    metalness: 0.02,
+    envMapIntensity: 0.04,
+  });
+  const yokeCarbonMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    metalness: 0.74,
+    roughness: 0.24,
+    envMapIntensity: 1.25,
   });
   const cabinDeckApron = new THREE.Mesh(
     new THREE.BoxGeometry(1.18, 0.04, m.canopyBaseHalfW * 1.44),
@@ -724,14 +731,14 @@ function buildVeloxHypercarGroup(
 
   const povCenterBridge = new THREE.Mesh(
     new THREE.BoxGeometry(0.95, 0.085, 0.22),
-    carbonMat,
+    alcantaraMat,
   );
-  povCenterBridge.position.set(0.08, dashBaseY + 0.032, -0.02);
+  povCenterBridge.position.set(0.08, dashBaseY + 0.032, -0.04);
   cockpitPovCowl.add(povCenterBridge);
 
   [-0.115, 0.115].forEach((zTrim) => {
     const bridgeLed = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.008, 0.01), cyanAmbientMat);
-    bridgeLed.position.set(0.08, dashBaseY + 0.078, -0.02 + zTrim);
+    bridgeLed.position.set(0.08, dashBaseY + 0.078, -0.04 + zTrim);
     cockpitPovCowl.add(bridgeLed);
   });
   cockpitGroup.add(cockpitPovCowl);
@@ -745,60 +752,124 @@ function buildVeloxHypercarGroup(
 
   // Full-width sweeping Cabin Ambient LED Lightpipe along the dashboard brow
   const dashAmbientPipe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.018, 0.012, m.canopyBaseHalfW * 1.32),
+    new THREE.BoxGeometry(0.016, 0.01, m.canopyBaseHalfW * 1.32),
     cyanAmbientMat,
   );
-  dashAmbientPipe.position.set(-0.375, dashBaseY + 0.072, 0);
+  dashAmbientPipe.position.set(-0.375, dashBaseY + 0.074, 0);
   cockpitGroup.add(dashAmbientPipe);
 
-  const oledBezel = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.148, 0.68), carbonMat);
-  oledBezel.position.set(-0.44, dashBaseY + 0.168, 0.06);
-  oledBezel.rotation.z = -0.1;
+  // Coplanar 3.66:1 Panoramic OLED Instrument Cluster (exact match to 1024x280 canvas — ZERO stretch/clipping!)
+  const oledBezel = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.172, 0.61), carbonMat);
+  oledBezel.position.set(-0.44, dashBaseY + 0.175, 0.09);
+  oledBezel.rotation.z = -0.09;
+
+  const oledDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.585, 0.16), oledScreenMat);
+  oledDisplay.position.set(0.0135, 0, 0);
+  oledDisplay.rotation.y = Math.PI / 2;
+  oledBezel.add(oledDisplay);
+
+  const oledTrimLine = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.005, 0.59), cyanAmbientMat);
+  oledTrimLine.position.set(0.004, -0.086, 0);
+  oledBezel.add(oledTrimLine);
   cockpitGroup.add(oledBezel);
 
-  const oledDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.128), oledScreenMat);
-  oledDisplay.position.set(-0.425, dashBaseY + 0.17, 0.06);
-  oledDisplay.rotation.order = 'YXZ';
-  oledDisplay.rotation.y = Math.PI / 2;
-  oledDisplay.rotation.x = -0.1;
-  cockpitGroup.add(oledDisplay);
-
-  // Open-top Formula/Hypercar Butterfly Carbon Steering Yoke (100% unobstructed view of OLED speedometer!)
+  // Bespoke Sculpted Curved Hypercar Carbon Steering Yoke (TubeGeometry + Alcantara Bolsters + Thumb Scroll Wheels)
   const yokeGroup = new THREE.Group();
-  yokeGroup.position.set(-0.14, dashBaseY + 0.065, 0.18);
+  yokeGroup.position.set(-0.14, dashBaseY + 0.072, 0.165);
 
-  const columnGeo = new THREE.CylinderGeometry(0.022, 0.026, 0.24, 12);
+  // Tapered sculpted carbon steering column shroud
+  const columnGeo = new THREE.CylinderGeometry(0.024, 0.034, 0.26, 18);
   columnGeo.rotateZ(Math.PI / 2);
-  const columnMesh = new THREE.Mesh(columnGeo, carbonMat);
-  columnMesh.position.set(-0.11, -0.018, 0);
-  columnMesh.rotation.z = 0.16;
+  const columnMesh = new THREE.Mesh(columnGeo, alcantaraMat);
+  columnMesh.position.set(-0.13, -0.015, 0);
+  columnMesh.rotation.z = 0.14;
   yokeGroup.add(columnMesh);
 
-  // Sculpted carbon steering hub + ambient LED center crest
-  yokeGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.056, 0.11), carbonMat));
-  const yokeCrest = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.01, 0.072), cyanAmbientMat);
-  yokeCrest.position.set(0.008, 0.018, 0);
-  yokeGroup.add(yokeCrest);
+  // Continuous smooth curved U-shaped carbon butterfly yoke rim
+  const yokeRimCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.014, 0.042, -0.116),
+    new THREE.Vector3(0.018, 0.01, -0.134),
+    new THREE.Vector3(0.016, -0.03, -0.124),
+    new THREE.Vector3(0.012, -0.052, -0.08),
+    new THREE.Vector3(0.012, -0.058, 0.0),
+    new THREE.Vector3(0.012, -0.052, 0.08),
+    new THREE.Vector3(0.016, -0.03, 0.124),
+    new THREE.Vector3(0.018, 0.01, 0.134),
+    new THREE.Vector3(0.014, 0.042, 0.116),
+  ]);
+  const yokeRimGeo = new THREE.TubeGeometry(yokeRimCurve, 44, 0.0145, 14, false);
+  yokeGroup.add(new THREE.Mesh(yokeRimGeo, yokeCarbonMat));
 
-  const yokeBottom = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.018, 0.25), trimChromeMat);
-  yokeBottom.position.set(0.012, -0.054, 0);
-  yokeGroup.add(yokeBottom);
+  // Brushed aluminum inner bottom accent inlay curve
+  const bottomInlayCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.022, -0.052, -0.072),
+    new THREE.Vector3(0.024, -0.058, 0.0),
+    new THREE.Vector3(0.022, -0.052, 0.072),
+  ]);
+  yokeGroup.add(
+    new THREE.Mesh(new THREE.TubeGeometry(bottomInlayCurve, 18, 0.0045, 8, false), trimChromeMat),
+  );
 
-  [-0.122, 0.122].forEach((gripZ) => {
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.098, 0.024), carbonMat);
-    grip.position.set(0.014, -0.006, gripZ);
-    yokeGroup.add(grip);
+  // Sculpted circular central steering boss + machined titanium bezel ring
+  const bossGeo = new THREE.CylinderGeometry(0.044, 0.048, 0.026, 28);
+  bossGeo.rotateZ(Math.PI / 2);
+  const bossMesh = new THREE.Mesh(bossGeo, alcantaraMat);
+  bossMesh.position.set(0.004, -0.006, 0);
+  yokeGroup.add(bossMesh);
 
-    const gripStitch = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.065, 0.007), cyanAmbientMat);
-    gripStitch.position.set(0.015, -0.006, gripZ > 0 ? gripZ - 0.011 : gripZ + 0.011);
-    yokeGroup.add(gripStitch);
+  const bossRingGeo = new THREE.TorusGeometry(0.044, 0.0038, 10, 32);
+  bossRingGeo.rotateY(Math.PI / 2);
+  const bossRing = new THREE.Mesh(bossRingGeo, trimChromeMat);
+  bossRing.position.set(0.018, -0.006, 0);
+  yokeGroup.add(bossRing);
 
-    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.048, 0.024), trimChromeMat);
-    paddle.position.set(-0.02, 0.014, gripZ * 0.72);
+  // Illuminated top-center 5-segment LED Shift / Power Light Strip curving over hub crest
+  for (let seg = -2; seg <= 2; seg += 1) {
+    const ang = seg * 0.22;
+    const ledSeg = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.0065, 0.011), cyanAmbientMat);
+    ledSeg.position.set(0.02, 0.022 + Math.cos(ang) * 0.014, Math.sin(ang) * 0.038);
+    ledSeg.rotation.x = -ang;
+    yokeGroup.add(ledSeg);
+  }
+
+  // Ergonomic Alcantara side grip bolsters + twin spokes + brushed-aluminum thumb-scroll wheels + CNC paddles
+  ([-1, 1] as const).forEach((side) => {
+    const gripBolster = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.0175, 0.044, 8, 14),
+      alcantaraMat,
+    );
+    gripBolster.position.set(0.018, 0.006, side * 0.134);
+    gripBolster.rotation.x = side * 0.14;
+    yokeGroup.add(gripBolster);
+
+    // Subtle ambient accent stitch running along inner edge of curved grip
+    const gripLed = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.042, 0.004), cyanAmbientMat);
+    gripLed.position.set(0.026, 0.006, side * 0.118);
+    gripLed.rotation.x = side * 0.14;
+    yokeGroup.add(gripLed);
+
+    // Sculpted spoke connecting center hub to curved side grip
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.092, 12), yokeCarbonMat);
+    spoke.rotation.x = Math.PI / 2;
+    spoke.position.set(0.01, -0.004, side * 0.078);
+    yokeGroup.add(spoke);
+
+    // Knurled brushed-aluminum thumb-scroll wheel on spoke pod
+    const scrollWheel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0085, 0.0085, 0.014, 16),
+      trimChromeMat,
+    );
+    scrollWheel.position.set(0.022, 0.003, side * 0.082);
+    yokeGroup.add(scrollWheel);
+
+    // Sculpted CNC brushed-titanium shift / regen paddle behind spoke
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.05, 0.026), trimChromeMat);
+    paddle.position.set(-0.018, 0.014, side * 0.088);
+    paddle.rotation.x = side * -0.15;
     yokeGroup.add(paddle);
   });
 
-  yokeGroup.rotation.z = -0.14;
+  yokeGroup.rotation.z = -0.12;
   cockpitGroup.add(yokeGroup);
 
   // Real 3D Cabin Ambient LED Point Lights (driven live by Velox OS 4.0 Ambient LED selector!)
@@ -2144,9 +2215,8 @@ export function VeloxStage3D({
     orbitRef.current.targetLookZ = preset.lookAt[2];
   }, [cameraPreset]);
 
-  // Sync Showroom OLED Dashboard (in Drive Mode, OLED updates live inside animate loop!)
+  // Single-source-of-truth 3D Cockpit OLED Dashboard sync (exact 1:1 speed match with AR Windshield HUD in Drive Mode!)
   useEffect(() => {
-    if (driveModeActive) return;
     const ctrl = oledControllerRef.current;
     if (!ctrl) return;
     const preset =
@@ -2160,20 +2230,31 @@ export function VeloxStage3D({
           ? 40
           : 30;
     const rearTorquePct = 100 - frontTorquePct;
-    const simulatedSoc = Math.max(64, Math.round(92 - (rollingSpeedKmh / 260) * 8));
+    const liveSpeed = driveModeActive ? driveTelemetry.speedKmh : rollingSpeedKmh;
+    const liveSoc = driveModeActive
+      ? Math.max(58, Math.round(92 - driveTelemetry.distanceM / 600))
+      : Math.max(64, Math.round(92 - (rollingSpeedKmh / 260) * 8));
+    const liveDownforce = driveModeActive
+      ? Math.round(0.0085 * liveSpeed * liveSpeed)
+      : downforceKg;
+    const livePower = driveModeActive ? Math.abs(driveTelemetry.powerKw) : powerDrawKw;
+
     ctrl.update({
-      speedKmh: rollingSpeedKmh,
-      batterySocPct: simulatedSoc,
+      speedKmh: liveSpeed,
+      batterySocPct: liveSoc,
       frontTorquePct,
       rearTorquePct,
       driveMode,
-      downforceKg,
-      powerKw: powerDrawKw,
+      downforceKg: liveDownforce,
+      powerKw: livePower,
       modelCode: spec.model.code,
       ambientHex: preset.hex,
     });
   }, [
     driveModeActive,
+    driveTelemetry.speedKmh,
+    driveTelemetry.distanceM,
+    driveTelemetry.powerKw,
     cabinAmbient,
     rollingSpeedKmh,
     driveMode,
@@ -2834,28 +2915,8 @@ export function VeloxStage3D({
           camera.updateProjectionMatrix();
         }
 
-        // Update 3D Cockpit OLED Screen live while driving
-        if (oledControllerRef.current && nowMs - lastHudSyncMs > 52) {
-          const preset =
-            CABIN_AMBIENT_PRESETS.find((p) => p.id === cabinAmbientRef.current) ??
-            CABIN_AMBIENT_PRESETS[0];
-          const isAwd = specRef.current.model.id !== 'urbans';
-          const fTorque = !isAwd ? 0 : driveModeRef.current === 'track' ? 44 : 38;
-          oledControllerRef.current.update({
-            speedKmh: driveState.speedKmh,
-            batterySocPct: Math.max(58, Math.round(92 - driveState.distanceM / 600)),
-            frontTorquePct: fTorque,
-            rearTorquePct: 100 - fTorque,
-            driveMode: driveModeRef.current,
-            downforceKg: Math.round(0.0085 * driveState.speedKmh * driveState.speedKmh),
-            powerKw: Math.abs(driveState.powerKw),
-            modelCode: specRef.current.model.code,
-            ambientHex: preset.hex,
-          });
-        }
-
-        // Sync React HUD telemetry at ~20 Hz (smooth numbers, zero frame drop!)
-        if (nowMs - lastHudSyncMs > 52) {
+        // Sync React HUD & 3D Cockpit OLED telemetry cleanly from one authoritative state (~30 Hz)
+        if (nowMs - lastHudSyncMs > 30) {
           lastHudSyncMs = nowMs;
           setDriveTelemetry(driveState);
         }

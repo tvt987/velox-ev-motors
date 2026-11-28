@@ -30,77 +30,89 @@ function createWetAsphaltTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const w = 1024;
   const h = 1024;
+
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // Deep damp midnight asphalt base gradient across width (Y = lateral Z)
+  // Deep moody midnight wet-asphalt base (#060a12 -> #0d1524) — 100% immune to whiteout glare!
   const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
-  baseGrad.addColorStop(0.0, '#050811');
-  baseGrad.addColorStop(0.14, '#0a101d');
-  baseGrad.addColorStop(0.32, '#0e1626');
-  baseGrad.addColorStop(0.5, '#111b2e');
-  baseGrad.addColorStop(0.68, '#0e1626');
-  baseGrad.addColorStop(0.86, '#0a101d');
-  baseGrad.addColorStop(1.0, '#050811');
+  baseGrad.addColorStop(0.0, '#04070e');
+  baseGrad.addColorStop(0.18, '#080d17');
+  baseGrad.addColorStop(0.5, '#0d1524');
+  baseGrad.addColorStop(0.82, '#080d17');
+  baseGrad.addColorStop(1.0, '#04070e');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle deterministic asphalt aggregate & rain-slick longitudinal specular bands
   let seed = 4242;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 650; i += 1) {
+  // Fine damp wet-asphalt micro-grain & subtle longitudinal rain-slick cobalt reflections
+  for (let i = 0; i < 1800; i += 1) {
     const x = rand() * w;
     const y = rand() * h;
-    const len = 40 + rand() * 140;
-    const alpha = 0.018 + rand() * 0.032;
-    ctx.fillStyle = `rgba(148, 197, 255, ${alpha.toFixed(3)})`;
-    ctx.fillRect(x, y, len, 1.5 + rand() * 2.5);
+    const len = 14 + rand() * 92;
+    const roll = rand();
+    if (roll > 0.72) {
+      ctx.fillStyle = `rgba(56, 189, 248, ${(0.024 + rand() * 0.042).toFixed(3)})`;
+    } else if (roll > 0.45) {
+      ctx.fillStyle = `rgba(37, 99, 235, ${(0.03 + rand() * 0.045).toFixed(3)})`;
+    } else {
+      ctx.fillStyle = `rgba(2, 4, 10, ${(0.3 + rand() * 0.35).toFixed(3)})`;
+    }
+    ctx.fillRect(x, y, len, 1.2 + rand() * 2.2);
   }
 
-  // Polished wet tire tracks inside each of the 3 lanes
+  // Subtle rain-slick longitudinal wet tire-track sheen inside all 3 highway lanes
   const laneCentersY = [h * 0.315, h * 0.5, h * 0.685];
   laneCentersY.forEach((cy) => {
-    [-32, 32].forEach((offset) => {
+    [-34, 34].forEach((offset) => {
       const sheen = ctx.createLinearGradient(0, cy + offset - 18, 0, cy + offset + 18);
-      sheen.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      sheen.addColorStop(0.5, 'rgba(56, 189, 248, 0.065)');
-      sheen.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      sheen.addColorStop(0, 'rgba(30, 64, 118, 0)');
+      sheen.addColorStop(0.5, 'rgba(56, 189, 248, 0.095)');
+      sheen.addColorStop(1, 'rgba(30, 64, 118, 0)');
       ctx.fillStyle = sheen;
       ctx.fillRect(0, cy + offset - 18, w, 36);
     });
   });
 
-  // Outer solid luminous cobalt-white highway boundary rails (z ≈ ±4.05m -> ~21% and 79% height)
-  [h * 0.21, h * 0.79].forEach((edgeY) => {
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
-    ctx.fillRect(0, edgeY - 7, w, 14);
-    ctx.fillStyle = '#e2f2ff';
-    ctx.fillRect(0, edgeY - 2.5, w, 5);
+  // Delicate holographic cyan shimmer lane hint on right Ghost racing lane
+  const ghostGrad = ctx.createLinearGradient(0, h * 0.22, 0, h * 0.4);
+  ghostGrad.addColorStop(0, 'rgba(34, 211, 238, 0.01)');
+  ghostGrad.addColorStop(0.5, 'rgba(34, 211, 238, 0.07)');
+  ghostGrad.addColorStop(1, 'rgba(34, 211, 238, 0.01)');
+  ctx.fillStyle = ghostGrad;
+  ctx.fillRect(0, h * 0.22, w, h * 0.18);
+
+  // Outer continuous luminous cobalt-cyan & kinetic-lime highway edge guide strips
+  [
+    { y: h * 0.21, outer: 'rgba(34, 211, 238, 0.38)', core: '#67e8f9' },
+    { y: h * 0.79, outer: 'rgba(132, 204, 22, 0.34)', core: '#bef264' },
+  ].forEach(({ y, outer, core }) => {
+    ctx.fillStyle = outer;
+    ctx.fillRect(0, y - 10, w, 20);
+    ctx.fillStyle = core;
+    ctx.fillRect(0, y - 2.6, w, 5.2);
   });
 
-  // 3-lane dashed luminous lane dividers (separating left/center and center/right lanes)
+  // Crisp neon cyan/white dashed 3-lane highway dividers
   [h * 0.405, h * 0.595].forEach((divY) => {
     const dashCount = 4;
     const segW = w / dashCount;
     for (let i = 0; i < dashCount; i += 1) {
-      const startX = i * segW + 24;
-      const dashLen = segW * 0.46;
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.26)';
-      ctx.fillRect(startX - 4, divY - 6, dashLen + 8, 12);
-      ctx.fillStyle = '#bae6fd';
-      ctx.fillRect(startX, divY - 2.2, dashLen, 4.4);
+      const startX = i * segW + 26;
+      const dashLen = segW * 0.44;
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.32)';
+      ctx.fillRect(startX - 5, divY - 7, dashLen + 10, 14);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(startX, divY - 2.4, dashLen, 4.8);
     }
   });
-
-  // Subtle Ghost racing lane guide rail tint on right lane (-Z -> upper or lower Y)
-  ctx.fillStyle = 'rgba(34, 211, 238, 0.045)';
-  ctx.fillRect(0, h * 0.22, w, h * 0.175);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
@@ -347,30 +359,25 @@ export function createDriveTrackEnvironment(): DriveTrackController {
 
   const disposableTextures: THREE.Texture[] = [];
 
-  // 1) Wet-Asphalt Reflective 3-Lane Highway (deep moody midnight tarmac without harsh blown-out glare)
+  // 1) Deep Midnight Wet-Asphalt 3-Lane Highway (art-directed obsidian wet tarmac — ZERO directional whiteout!)
   const roadTex = createWetAsphaltTexture();
   if (roadTex) disposableTextures.push(roadTex);
 
   const roadGeo = new THREE.PlaneGeometry(240, 14.4);
   roadGeo.rotateX(-Math.PI / 2);
-  const roadMat = new THREE.MeshPhysicalMaterial({
-    color: 0x2c384e,
+  const roadMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
     map: roadTex ?? undefined,
-    roughness: 0.26,
-    metalness: 0.42,
-    clearcoat: 0.52,
-    clearcoatRoughness: 0.18,
-    envMapIntensity: 0.26,
+    fog: true,
   });
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.position.set(-60, 0.002, 0);
   root.add(roadMesh);
 
-  // Outer dark apron shoulders extending smoothly into midnight fog
-  const apronMat = new THREE.MeshStandardMaterial({
-    color: 0x050810,
-    roughness: 0.86,
-    metalness: 0.12,
+  // Outer deep midnight apron shoulders extending seamlessly into indigo fog
+  const apronMat = new THREE.MeshBasicMaterial({
+    color: 0x04070e,
+    fog: true,
   });
   [-1, 1].forEach((side) => {
     const apronGeo = new THREE.PlaneGeometry(240, 26);
@@ -616,7 +623,7 @@ export function createDriveTrackEnvironment(): DriveTrackController {
     const speedMs = state.speedMs;
     const speedKmh = state.speedKmh;
 
-    // Scroll wet-asphalt texture seamlessly along road
+    // Scroll deep midnight wet-asphalt texture seamlessly along road
     if (roadTex) {
       roadTex.offset.x = -((state.distanceM / ROAD_TILE_LENGTH_M) % 1);
     }

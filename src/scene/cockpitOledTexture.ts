@@ -96,15 +96,15 @@ export function createCockpitOledController(): CockpitOledController {
     ctx.fillStyle = '#38bdf8';
     ctx.fillText(`DOWNFORCE ${Math.round(data.downforceKg)} kg`, 36, 244);
 
-    // CENTER CLUSTER: Hero Digital Speedometer & Power Arc
+    // CENTER CLUSTER: Hero Digital Speedometer & Power Arc (generous padding -> zero clipping!)
     const cx = w / 2;
-    const cy = 148;
-    const radius = 104;
+    const cy = 152;
+    const radius = 92;
 
     ctx.beginPath();
     ctx.arc(cx, cy, radius, Math.PI * 0.78, Math.PI * 2.22, false);
-    ctx.strokeStyle = 'rgba(51, 65, 85, 0.65)';
-    ctx.lineWidth = 12;
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.7)';
+    ctx.lineWidth = 11;
     ctx.stroke();
 
     const speedRatio = Math.max(0.03, Math.min(1, data.speedKmh / 320));
@@ -112,17 +112,17 @@ export function createCockpitOledController(): CockpitOledController {
     ctx.beginPath();
     ctx.arc(cx, cy, radius, Math.PI * 0.78, endAngle, false);
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 12;
+    ctx.lineWidth = 11;
     ctx.stroke();
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 84px "JetBrains Mono", monospace';
-    ctx.fillText(String(Math.round(data.speedKmh)).padStart(3, '0'), cx, cy + 20);
+    ctx.font = '700 76px "JetBrains Mono", monospace';
+    ctx.fillText(String(Math.round(data.speedKmh)).padStart(3, '0'), cx, cy + 16);
 
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '600 20px "JetBrains Mono", monospace';
-    ctx.fillText('KM/H', cx, cy + 54);
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillText('KM/H', cx, cy + 48);
 
     // Active Drive Mode Pill above speedo
     const modeLabel =
@@ -132,8 +132,8 @@ export function createCockpitOledController(): CockpitOledController {
           ? 'SPORT AWD'
           : 'ECO CRUISE';
     ctx.fillStyle = accent;
-    ctx.font = '700 17px "JetBrains Mono", monospace';
-    ctx.fillText(modeLabel, cx, 34);
+    ctx.font = '700 16px "JetBrains Mono", monospace';
+    ctx.fillText(modeLabel, cx, 32);
 
     // RIGHT CLUSTER: Dual-Motor e-AWD Torque Vectoring Split
     const rx = w - 36;
