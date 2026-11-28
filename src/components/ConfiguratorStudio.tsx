@@ -18,6 +18,7 @@ import type {
   ComputedBuildSpec,
   Currency,
   DriveMode,
+  HotspotId,
   Language,
   LightingEnv,
   StageViewMode,
@@ -39,12 +40,15 @@ import {
   IconGauge,
   IconGullwingDoor,
   IconHeadlight,
+  IconHotspotPin,
   IconLidar,
   IconLighting,
+  IconLinkShare,
   IconOrbit,
   IconPosterExport,
   IconPrinter,
   IconSpoiler,
+  IconSteeringWheel,
   IconXray,
 } from './Icons';
 
@@ -59,6 +63,7 @@ interface ConfiguratorStudioProps {
   onUpdateConfig: (patch: Partial<BuildConfig>) => void;
   onChangeDriveMode: (mode: DriveMode) => void;
   onSaveBuild: () => void;
+  onCopyShareLink: () => void;
   onOpenCompare: () => void;
   onNotify: (message: string) => void;
   onPrintDossier: () => void;
@@ -79,6 +84,7 @@ export function ConfiguratorStudio({
   onUpdateConfig,
   onChangeDriveMode,
   onSaveBuild,
+  onCopyShareLink,
   onOpenCompare,
   onNotify,
   onPrintDossier,
@@ -88,6 +94,9 @@ export function ConfiguratorStudio({
   onBookBuild,
 }: ConfiguratorStudioProps) {
   const [viewMode, setViewMode] = useState<StageViewMode>('3d');
+  const [driveModeActive, setDriveModeActive] = useState(false);
+  const [hotspotsEnabled, setHotspotsEnabled] = useState(true);
+  const [shareCopied, setShareCopied] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
   const [autoRotate, setAutoRotate] = useState(true);
   const [xrayMode, setXrayMode] = useState(false);
@@ -180,6 +189,56 @@ export function ConfiguratorStudio({
     }
   };
 
+  const handleToggleDriveMode = useCallback(() => {
+    setViewMode('3d');
+    setDriveModeActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setXrayMode(false);
+        setOpenDoors(false);
+        setWindTunnelOn(false);
+        setAutoRotate(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleHotspotAction = useCallback((id: HotspotId) => {
+    setAutoRotate(false);
+    switch (id) {
+      case 'doors':
+        setCameraPreset('gullwing');
+        setXrayMode(false);
+        setOpenDoors((prev) => !prev);
+        break;
+      case 'lights':
+        setCameraPreset('front');
+        setXrayMode(false);
+        setHeadlightsOn((prev) => !prev);
+        break;
+      case 'wing':
+        setCameraPreset('rear');
+        setXrayMode(false);
+        setSpoilerDeployed((prev) => !prev);
+        break;
+      case 'brakes':
+        setCameraPreset('wheel');
+        setXrayMode(false);
+        break;
+      case 'battery':
+        setCameraPreset('xray');
+        setOpenDoors(false);
+        setXrayMode((prev) => !prev);
+        break;
+    }
+  }, []);
+
+  const handleCopyLinkClick = useCallback(() => {
+    onCopyShareLink();
+    setShareCopied(true);
+    window.setTimeout(() => setShareCopied(false), 2400);
+  }, [onCopyShareLink]);
+
   const lightingEnvs: Array<{ id: LightingEnv; label: string }> = [
     { id: 'obsidian', label: t.hero.lightingObsidian },
     { id: 'tunnel', label: t.hero.lightingTunnel },
@@ -265,7 +324,26 @@ export function ConfiguratorStudio({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+          <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
+            <button
+              type="button"
+              data-testid="btn-copy-share-link"
+              onClick={handleCopyLinkClick}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-mono-tech text-[11px] font-semibold transition-all cursor-pointer ${
+                shareCopied
+                  ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
+                  : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--cobalt-bright)] hover:bg-[var(--surface-hover)]'
+              }`}
+            >
+              {shareCopied ? (
+                <IconCheck className="h-3.5 w-3.5 text-[var(--lime)]" />
+              ) : (
+                <IconLinkShare className="h-3.5 w-3.5 text-[var(--cobalt-bright)]" />
+              )}
+              <span>
+                {shareCopied ? t.hero.shareLinkCopiedBtn : t.hero.copyShareLinkBtn}
+              </span>
+            </button>
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2">
               <div className="font-mono-tech text-[10px] tracking-[0.14em] text-[var(--muted)] uppercase">
                 {t.configurator.buildCodeLabel}
@@ -314,7 +392,7 @@ export function ConfiguratorStudio({
                       <span className="rounded bg-[var(--cobalt-soft)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--cobalt-bright)]">
                         {spec.model.code}
                       </span>
-                      <span className="hidden rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--ink-secondary)] md:inline-block">
+                      <span className="hidden rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[var(--ink-secondary)] xl:inline-block">
                         {lang === 'vi'
                           ? spec.model.batteryChemistryVi
                           : spec.model.batteryChemistryEn}
@@ -331,37 +409,65 @@ export function ConfiguratorStudio({
                   </div>
                 </div>
 
-                {/* Stage View Mode Switcher */}
-                <div
-                  className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5"
-                  role="tablist"
-                  aria-label="Vehicle stage view mode"
-                >
-                  {viewModes.map(({ id, label, Icon }) => {
-                    const active = viewMode === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setViewMode(id)}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[var(--cobalt)] text-white shadow-sm'
-                            : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-                        }`}
-                      >
-                        <Icon className="h-3.5 w-3.5 shrink-0" />
-                        <span className="hidden sm:inline">{label}</span>
-                      </button>
-                    );
-                  })}
+                {/* Prominent 1-Click TEST DRIVE 3D CTA Pill + Stage View Mode Switcher */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="btn-toggle-drive-mode"
+                    aria-pressed={driveModeActive}
+                    onClick={handleToggleDriveMode}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono-tech text-[11px] font-bold tracking-wider uppercase transition-all cursor-pointer ${
+                      driveModeActive
+                        ? 'border border-cyan-400/80 bg-cyan-500/20 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.3)] hover:bg-cyan-500/30'
+                        : 'bg-gradient-to-r from-[#84cc16] to-[#22d3ee] text-[#050811] shadow-[0_0_20px_rgba(132,204,22,0.38)] hover:brightness-110 active:scale-[0.98]'
+                    }`}
+                  >
+                    <IconSteeringWheel className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {driveModeActive ? t.hero.exitDrive3dBtn : t.hero.testDrive3dBtn}
+                    </span>
+                  </button>
+
+                  <div
+                    className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5"
+                    role="tablist"
+                    aria-label="Vehicle stage view mode"
+                  >
+                    {viewModes.map(({ id, label, Icon }) => {
+                      const active = viewMode === id && !driveModeActive;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => {
+                            setViewMode(id);
+                            setDriveModeActive(false);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--cobalt)] text-white shadow-sm'
+                              : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="hidden sm:inline">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
               {/* 3D Canvas / Technical Blueprint Viewport */}
-              <div className="relative h-[290px] w-full sm:h-[365px] lg:h-[390px] xl:h-[420px]">
+              <div
+                className={`relative w-full transition-[height] duration-300 ${
+                  driveModeActive && viewMode === '3d'
+                    ? 'h-[410px] sm:h-[465px] lg:h-[505px] xl:h-[540px]'
+                    : 'h-[330px] sm:h-[395px] lg:h-[425px] xl:h-[455px]'
+                }`}
+              >
                 {viewMode === '3d' ? (
                   <Suspense
                     fallback={
@@ -387,6 +493,12 @@ export function ConfiguratorStudio({
                       downforceKg={aeroTelemetry.downforceKg}
                       powerDrawKw={aeroTelemetry.totalDrawKw}
                       lightingEnv={lightingEnv}
+                      driveModeActive={driveModeActive}
+                      hotspotsEnabled={hotspotsEnabled}
+                      onHotspotAction={handleHotspotAction}
+                      onChangeDriveMode={onChangeDriveMode}
+                      onToggleHeadlights={() => setHeadlightsOn((prev) => !prev)}
+                      onToggleDoors={() => setOpenDoors((prev) => !prev)}
                       onCaptureReady={handleCaptureReady}
                     />
                   </Suspense>
@@ -399,53 +511,95 @@ export function ConfiguratorStudio({
                   />
                 )}
 
-                {/* Top-left Coordinate & Spec Watermark */}
-                <div
-                  data-testid="stage-spec-watermark"
-                  className={`pointer-events-none absolute top-3 left-3.5 hidden font-mono-tech text-[10px] tracking-[0.14em] uppercase sm:block ${
-                    isDaylightStage ? 'text-slate-700' : 'text-[var(--muted)]'
-                  }`}
-                >
-                  {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} •{' '}
-                  {lang === 'vi' ? spec.aeroPackage.nameVi : spec.aeroPackage.nameEn} •{' '}
-                  {lang === 'vi' ? spec.wheelStyle.nameVi : spec.wheelStyle.nameEn}
-                </div>
+                {/* Top-left Coordinate & Spec Watermark (Showroom only) */}
+                {!driveModeActive && (
+                  <div
+                    data-testid="stage-spec-watermark"
+                    className={`pointer-events-none absolute top-3 left-3.5 hidden font-mono-tech text-[10px] tracking-[0.14em] uppercase sm:block ${
+                      isDaylightStage ? 'text-slate-700' : 'text-[var(--muted)]'
+                    }`}
+                  >
+                    {lang === 'vi' ? spec.paint.nameVi : spec.paint.nameEn} •{' '}
+                    {lang === 'vi' ? spec.aeroPackage.nameVi : spec.aeroPackage.nameEn} •{' '}
+                    {lang === 'vi' ? spec.wheelStyle.nameVi : spec.wheelStyle.nameEn}
+                  </div>
+                )}
 
-                {/* Live X-Ray & Wind-Tunnel Aero Telemetry HUD Badges */}
-                <div className="pointer-events-none absolute top-3 right-3.5 flex max-w-[85%] flex-col items-end gap-1.5">
-                  {viewMode === '3d' && xrayMode && (
-                    <div
-                      data-testid="xray-active-hud"
-                      className="rounded-md border border-cyan-400/70 bg-[#04111d]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-cyan-300 shadow-lg backdrop-blur-sm"
-                    >
-                      {t.hero.xrayHudLabel}
-                    </div>
-                  )}
-                  {viewMode === '3d' && windTunnelOn && (
-                    <div
-                      data-testid="wind-tunnel-hud"
-                      className="rounded-md border border-emerald-400/70 bg-[#041612]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-emerald-300 shadow-lg backdrop-blur-sm"
-                    >
-                      {t.hero.windTunnelHudLabel} • Cd {aeroTelemetry.effectiveCd.toFixed(3)} •{' '}
-                      {aeroTelemetry.downforceKg} kg
-                    </div>
-                  )}
-                  {viewMode === '3d' && openDoors && (
-                    <div
-                      data-testid="doors-open-hud"
-                      className="rounded-md border border-[var(--lime)]/70 bg-[#0b1307]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-[var(--lime)] shadow-lg backdrop-blur-sm"
-                    >
-                      GULLWING DOORS OPEN • COCKPIT OLED ACTIVE
-                    </div>
-                  )}
-                </div>
+                {/* Live X-Ray & Wind-Tunnel Aero Telemetry HUD Badges (Showroom only) */}
+                {!driveModeActive && (
+                  <div className="pointer-events-none absolute top-3 right-3.5 flex max-w-[85%] flex-col items-end gap-1.5">
+                    {viewMode === '3d' && xrayMode && (
+                      <div
+                        data-testid="xray-active-hud"
+                        className="rounded-md border border-cyan-400/70 bg-[#04111d]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-cyan-300 shadow-lg backdrop-blur-sm"
+                      >
+                        {t.hero.xrayHudLabel}
+                      </div>
+                    )}
+                    {viewMode === '3d' && windTunnelOn && (
+                      <div
+                        data-testid="wind-tunnel-hud"
+                        className="rounded-md border border-emerald-400/70 bg-[#041612]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-emerald-300 shadow-lg backdrop-blur-sm"
+                      >
+                        {t.hero.windTunnelHudLabel} • Cd {aeroTelemetry.effectiveCd.toFixed(3)} •{' '}
+                        {aeroTelemetry.downforceKg} kg
+                      </div>
+                    )}
+                    {viewMode === '3d' && openDoors && (
+                      <div
+                        data-testid="doors-open-hud"
+                        className="rounded-md border border-[var(--lime)]/70 bg-[#0b1307]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-[var(--lime)] shadow-lg backdrop-blur-sm"
+                      >
+                        GULLWING DOORS OPEN • COCKPIT OLED ACTIVE
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {/* Bottom Stage Control Cockpit (7 Cameras + Hardware/Aero/Doors + Rolling Road Speed Bar) */}
+              {/* Bottom Stage Control Cockpit (Drive Mode Strip OR 7 Cameras + Hotspots + Hardware/Aero) */}
               <div className="relative z-10 border-t border-[var(--border)]/70 bg-[var(--surface)]/88 px-3 py-2.5 backdrop-blur-md sm:px-4">
-                {viewMode === '3d' ? (
+                {viewMode === '3d' && driveModeActive ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px] text-[var(--ink-secondary)]">
+                      <span className="inline-flex items-center gap-1.5 rounded bg-[var(--lime-soft)] px-2 py-0.5 font-bold text-[var(--lime)]">
+                        LIVE 60FPS PHYSICS
+                      </span>
+                      <span className="hidden sm:inline">{t.hero.driveKeysHint}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="hidden font-mono-tech text-[10px] text-[var(--muted)] md:inline">
+                        {spec.model.name} • {spec.model.horsepower} hp
+                      </span>
+                      <div className="flex items-center rounded border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5">
+                        {driveModes.map((dm) => {
+                          const active = driveMode === dm.id;
+                          return (
+                            <button
+                              key={dm.id}
+                              type="button"
+                              data-testid={`stage-mode-${dm.id}`}
+                              aria-pressed={active}
+                              onClick={() => onChangeDriveMode(dm.id)}
+                              className={`rounded px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase transition-colors cursor-pointer ${
+                                active
+                                  ? dm.id === 'track'
+                                    ? 'bg-red-600 text-white'
+                                    : 'bg-[var(--cobalt)] text-white'
+                                  : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                              }`}
+                            >
+                              {dm.id === 'track' ? 'TRACK' : dm.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ) : viewMode === '3d' ? (
                   <div className="space-y-2">
-                    {/* Row 1: 7 Smooth Camera Presets (incl. Cockpit POV) + Turntable */}
+                    {/* Row 1: 7 Smooth Camera Presets (incl. Cockpit POV) + Hotspots ON/OFF + Turntable */}
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div
                         className="flex flex-wrap items-center gap-1"
@@ -461,7 +615,7 @@ export function ConfiguratorStudio({
                               data-testid={`camera-preset-${preset.id}`}
                               aria-pressed={active}
                               onClick={() => handleSelectCameraPreset(preset.id)}
-                              className={`rounded-md border px-2 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
+                              className={`rounded-md border px-1.5 py-1 font-mono-tech text-[10px] font-medium transition-colors cursor-pointer ${
                                 active
                                   ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt-soft)] text-[var(--ink)]'
                                   : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
@@ -473,20 +627,37 @@ export function ConfiguratorStudio({
                         })}
                       </div>
 
-                      <button
-                        type="button"
-                        data-testid="toggle-autorotate"
-                        aria-pressed={autoRotate}
-                        onClick={() => setAutoRotate((prev) => !prev)}
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-medium transition-colors cursor-pointer ${
-                          autoRotate
-                            ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
-                            : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
-                        }`}
-                      >
-                        <IconOrbit className="h-3.5 w-3.5" />
-                        {t.hero.autoRotate}
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          data-testid="toggle-hotspots"
+                          aria-pressed={hotspotsEnabled}
+                          onClick={() => setHotspotsEnabled((prev) => !prev)}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono-tech text-[10px] font-medium transition-colors cursor-pointer ${
+                            hotspotsEnabled
+                              ? 'border-cyan-400/80 bg-cyan-500/15 text-cyan-300'
+                              : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <IconHotspotPin className="h-3.5 w-3.5" />
+                          <span>{t.hero.hotspotsBtn}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="toggle-autorotate"
+                          aria-pressed={autoRotate}
+                          onClick={() => setAutoRotate((prev) => !prev)}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono-tech text-[10px] font-medium transition-colors cursor-pointer ${
+                            autoRotate
+                              ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
+                              : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <IconOrbit className="h-3.5 w-3.5" />
+                          {t.hero.autoRotate}
+                        </button>
+                      </div>
                     </div>
 
                     {/* Row 2: Gullwing Doors + Wind Tunnel + X-Ray 800V + Headlights + Active Spoiler + 3 Studio Lighting Envs */}

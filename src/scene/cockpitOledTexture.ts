@@ -10,6 +10,7 @@ export interface CockpitOledData {
   downforceKg: number;
   powerKw: number;
   modelCode: string;
+  ambientHex?: string;
 }
 
 export interface CockpitOledController {
@@ -31,7 +32,7 @@ export function createCockpitOledController(): CockpitOledController {
   let lastSig = '';
 
   const update = (data: CockpitOledData) => {
-    const sig = `${Math.round(data.speedKmh)}|${Math.round(data.batterySocPct)}|${data.frontTorquePct}|${data.driveMode}|${Math.round(data.downforceKg)}|${data.modelCode}`;
+    const sig = `${Math.round(data.speedKmh)}|${Math.round(data.batterySocPct)}|${data.frontTorquePct}|${data.driveMode}|${Math.round(data.downforceKg)}|${data.modelCode}|${data.ambientHex ?? ''}`;
     if (sig === lastSig || !ctx) return;
     lastSig = sig;
 
@@ -46,19 +47,22 @@ export function createCockpitOledController(): CockpitOledController {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Accent color per Drive Mode
+    // Accent color driven by Cabin Ambient LED or Drive Mode
     const accent =
-      data.driveMode === 'track'
+      data.ambientHex ??
+      (data.driveMode === 'track'
         ? '#ef4444'
         : data.driveMode === 'sport'
           ? '#38bdf8'
-          : '#84cc16';
+          : '#84cc16');
 
     // Top & bottom glowing border rails
     ctx.fillStyle = accent;
-    ctx.fillRect(0, 0, w, 4);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-    ctx.fillRect(0, h - 3, w, 3);
+    ctx.fillRect(0, 0, w, 5);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(0, h - 4, w, 4);
+    ctx.globalAlpha = 1.0;
 
     // Subtle telemetry grid lines
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
@@ -103,7 +107,7 @@ export function createCockpitOledController(): CockpitOledController {
     ctx.lineWidth = 12;
     ctx.stroke();
 
-    const speedRatio = Math.max(0.03, Math.min(1, data.speedKmh / 260));
+    const speedRatio = Math.max(0.03, Math.min(1, data.speedKmh / 320));
     const endAngle = Math.PI * 0.78 + speedRatio * Math.PI * 1.44;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, Math.PI * 0.78, endAngle, false);
@@ -160,7 +164,7 @@ export function createCockpitOledController(): CockpitOledController {
 
     ctx.fillStyle = accent;
     ctx.font = '700 20px "JetBrains Mono", monospace';
-    ctx.fillText('VELOX OS 3.0 TELEMETRY', rx, 236);
+    ctx.fillText('VELOX OS 4.0 TELEMETRY', rx, 236);
 
     texture.needsUpdate = true;
   };

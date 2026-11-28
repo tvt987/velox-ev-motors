@@ -830,3 +830,68 @@ export interface BuildPosterRenderResult {
   filename: string;
   metadata: BuildPosterMetadata;
 }
+
+export type DriveGhostRivalId = 'taycan-turbo-gt' | 'rimac-nevera' | 'model-s-plaid';
+export type CabinAmbientId = 'cobalt' | 'emerald' | 'crimson' | 'champagne';
+export type HotspotId = 'doors' | 'lights' | 'wing' | 'brakes' | 'battery';
+export type DriveCameraMode = 'chase' | 'cockpit';
+export type DriveRacePhase = 'free' | 'countdown' | 'racing' | 'finished';
+
+export interface DriveGhostRivalSpec {
+  id: DriveGhostRivalId;
+  name: string;
+  shortName: string;
+  powerKw: number;
+  horsepower: number;
+  torqueNm: number;
+  curbWeightKg: number;
+  zeroTo100Sec: number;
+  quarterMileSec: number;
+  topSpeedKmh: number;
+  dragCd: number;
+  accentHex: string;
+}
+
+export interface DriveControlsInput {
+  throttle: number; // 0..1
+  brake: number; // 0..1
+  steer: number; // -1 (left/+Z) .. +1 (right/-Z)
+  handbrake: boolean;
+  boost: boolean;
+}
+
+export interface DrivePhysicsState {
+  speedMs: number;
+  speedKmh: number;
+  distanceM: number;
+  lateralOffsetM: number;
+  lateralVelocityMs: number;
+  steerAngleRad: number;
+  chassisPitchRad: number;
+  chassisRollRad: number;
+  longitudinalG: number;
+  lateralG: number;
+  powerKw: number;
+  brakeHeat: number; // 0..1
+  brakeTempC: number;
+  brakeLightsOn: boolean;
+  airBrakeActive: boolean;
+  wingAngleDeg: number;
+  boostCharge: number; // 0..1
+  boostActive: boolean;
+  zeroTo100Sec: number | null;
+  sprintTimerSec: number;
+  sprintRunning: boolean;
+  racePhase: DriveRacePhase;
+  countdownSec: number;
+  raceRivalId: DriveGhostRivalId;
+  raceDistanceTargetM: number;
+  racePlayerDistanceM: number;
+  raceGhostDistanceM: number;
+  raceGhostSpeedKmh: number;
+  raceDeltaM: number;
+  raceElapsedSec: number;
+  racePlayerFinishSec: number | null;
+  raceGhostFinishSec: number | null;
+  raceWinner: 'player' | 'ghost' | 'tie' | null;
+}

@@ -55,6 +55,13 @@ export interface TranslationDict {
     exportPosterBtn: string;
     exportPosterToast: string;
     compareSpecsBtn: string;
+    testDrive3dBtn: string;
+    exitDrive3dBtn: string;
+    hotspotsBtn: string;
+    driveKeysHint: string;
+    copyShareLinkBtn: string;
+    shareLinkCopiedBtn: string;
+    shareLinkCopiedToast: string;
     metricZeroHundred: string;
     metricWltp: string;
     metricCharge: string;
@@ -460,10 +467,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       bookDrive: 'Book Drive',
     },
     hero: {
-      eyebrow: 'VELOX v6.0 ATELIER • PININFARINA-GRADE 3D MONOCOQUE, DAYLIGHT PAVILION & .NET 10',
+      eyebrow: 'VELOX v7.0 INTERACTIVE 3D HYPERCAR • TEST DRIVE, HOLOGRAM GHOST RACE & VELOX OS',
       headline: 'Engineered Silence. Unfiltered Velocity.',
       subline:
-        'Explore the continuous lofted aerodynamic monocoque in 4 studio environments (incl. Architectural Daylight Pavilion), export 1600×900 bespoke spec posters with QR verification, compare Spec A vs Spec B live, and benchmark Ghost Telemetry vs Porsche Taycan Turbo GT & Rimac Nevera.',
+        'Test-drive your configured 800V hypercar down a wet-asphalt midnight highway up to 320 km/h, race a 3D Hologram Ghost rival over 0–400m, inspect 3D raycast hotspots, or step inside Cockpit POV with live Velox OS ambient lighting.',
       orbitHint: 'Drag 360° • 7 cinematic angles',
       view3d: '3D Studio',
       viewSide: 'Aero Profile',
@@ -501,6 +508,13 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       exportPosterBtn: 'Spec Poster PNG',
       exportPosterToast: 'Exported 1600×900 Studio Spec Poster PNG',
       compareSpecsBtn: 'Compare A vs B',
+      testDrive3dBtn: 'Test Drive 3D',
+      exitDrive3dBtn: 'Showroom Studio',
+      hotspotsBtn: 'Hotspots',
+      driveKeysHint: 'WASD / Arrows Drive • Space Air-Brake (+28°) • Shift 800V Boost',
+      copyShareLinkBtn: 'Copy Shareable Build Link',
+      shareLinkCopiedBtn: 'Build Link Copied',
+      shareLinkCopiedToast: 'Shareable Build URL copied to clipboard',
       metricZeroHundred: '0–100 km/h',
       metricWltp: 'WLTP Range',
       metricCharge: '10–80% DC',
@@ -907,7 +921,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — 800V Solid-State Electric Architecture & Flagship Showroom.',
       specsDisclaimer:
         'Physics telemetry, route elevation climb, trade-in indices, and Vietnam 5-year TCO models are computed deterministically client-side.',
-      credit: 'Museum-Grade Hypercar Atelier v6.0 + .NET 10 Dealership API by TVT Studio (Truong Van Tinh).',
+      credit: 'Interactive 3D Hypercar Experience v7.0 + .NET 10 Dealership API by TVT Studio (Truong Van Tinh).',
     },
   },
   vi: {
@@ -925,10 +939,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       bookDrive: 'Đặt Lái Thử',
     },
     hero: {
-      eyebrow: 'VELOX v6.0 ATELIER • ĐIÊU KHẮC MONOCOQUE 3D, DAYLIGHT PAVILION & .NET 10',
+      eyebrow: 'VELOX v7.0 TRẢI NGHIỆM HYPERCAR 3D • LÁI THỬ, ĐUA GHOST 3D & VELOX OS 4.0',
       headline: 'Tĩnh Lặng Tuyệt Đối. Tốc Độ Thuần Khiết.',
       subline:
-        'Khám phá thân vỏ nguyên khối khí động học trong 4 không gian ánh sáng (gồm Architectural Daylight Pavilion), xuất Poster 1600×900 PNG kèm mã QR xác thực, so sánh đối kháng Spec A vs Spec B và đấu Ghost Telemetry.',
+        'Trực tiếp cầm lái chiếc hypercar 800V bạn vừa cấu hình trên cao tốc đêm ướt tới 320 km/h, đua 0–400m với bóng ma Hologram 3D, chạm điểm 3D Raycast Hotspots hoặc vào khoang lái Cockpit POV với màn hình Velox OS.',
       orbitHint: 'Kéo xoay 360° • 7 góc quay điện ảnh',
       view3d: 'Studio 3D',
       viewSide: 'Khí Động Học',
@@ -966,6 +980,13 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       exportPosterBtn: 'Xuất Poster PNG',
       exportPosterToast: 'Đã xuất Poster Thông Số 1600×900 PNG',
       compareSpecsBtn: 'So Sánh A vs B',
+      testDrive3dBtn: 'Lái Thử 3D',
+      exitDrive3dBtn: 'Về Showroom 3D',
+      hotspotsBtn: 'Điểm 3D',
+      driveKeysHint: 'WASD / Mũi tên Lái xe • Space Phanh gió (+28°) • Shift Tăng áp 800V',
+      copyShareLinkBtn: 'Sao Chép Link Cấu Hình',
+      shareLinkCopiedBtn: 'Đã Chép Link Xe',
+      shareLinkCopiedToast: 'Đã sao chép đường dẫn cấu hình xe',
       metricZeroHundred: '0–100 km/h',
       metricWltp: 'Chuẩn WLTP',
       metricCharge: 'Sạc 10–80%',
@@ -1371,7 +1392,7 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       tagline: 'VELOX EV MOTORS — Kiến Trúc Pin Thể Rắn 800V & Showroom Trải Nghiệm Đầu Bảng.',
       specsDisclaimer:
         'Thông số vật lý, mô phỏng leo đèo, định giá thu cũ và mô hình TCO 5 năm tại Việt Nam được tính toán trực tiếp trên trình duyệt.',
-      credit: 'Atelier Hypercar Điêu Khắc v6.0 + .NET 10 Dealership API bởi TVT Studio (Trương Văn Tình).',
+      credit: 'Trải Nghiệm Hypercar 3D Tương Tác v7.0 + .NET 10 Dealership API bởi TVT Studio (Trương Văn Tình).',
     },
   },
 };

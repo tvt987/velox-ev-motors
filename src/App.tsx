@@ -51,6 +51,11 @@ import {
   generateBuildSpecCsv,
 } from './engines/bookingEngine';
 import {
+  buildShareableBuildUrl,
+  decodeBuildFromHash,
+  encodeBuildToHash,
+} from './engines/buildShareUrl';
+import {
   computeCorporateTaxShield,
   DEFAULT_CORPORATE_TAX_SHIELD_INPUT,
 } from './engines/corporateTaxShieldEngine';
@@ -133,7 +138,13 @@ export function App() {
     }
   });
 
-  const [config, setConfig] = useState<BuildConfig>(DEFAULT_BUILD_CONFIG);
+  const [config, setConfig] = useState<BuildConfig>(() => {
+    try {
+      return decodeBuildFromHash(window.location.hash) ?? DEFAULT_BUILD_CONFIG;
+    } catch {
+      return DEFAULT_BUILD_CONFIG;
+    }
+  });
   const [driveMode, setDriveMode] = useState<DriveMode>('track');
 
   const [env, setEnv] = useState<PhysicsEnvInput>({
@@ -251,6 +262,17 @@ export function App() {
 
   const notify = useCallback((message: string) => {
     setToast(message);
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = decodeBuildFromHash(window.location.hash);
+      if (parsed) {
+        setConfig(parsed);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   useEffect(() => {
@@ -379,6 +401,26 @@ export function App() {
       annualInterestRatePct: patch.annualInterestRatePct ?? prev.annualInterestRatePct,
     }));
   }, []);
+
+  const handleCopyShareLink = useCallback(() => {
+    try {
+      const hash = encodeBuildToHash(config);
+      if (window.history?.replaceState) {
+        window.history.replaceState(null, '', hash);
+      } else {
+        window.location.hash = hash;
+      }
+      const shareUrl = buildShareableBuildUrl(config, window.location.href);
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(shareUrl).catch(() => {
+          // Ignore clipboard permission restrictions in headless/non-secure contexts
+        });
+      }
+      notify(`${t.hero.shareLinkCopiedToast} (${spec.buildCode})`);
+    } catch {
+      notify(`${t.hero.shareLinkCopiedToast} (${spec.buildCode})`);
+    }
+  }, [config, notify, spec.buildCode, t.hero.shareLinkCopiedToast]);
 
   const handleSaveBuild = useCallback(() => {
     const entry: SavedBuildRecord = {
@@ -702,6 +744,7 @@ export function App() {
           onUpdateConfig={handleUpdateConfig}
           onChangeDriveMode={setDriveMode}
           onSaveBuild={handleSaveBuild}
+          onCopyShareLink={handleCopyShareLink}
           onOpenCompare={() => setCompareOpen(true)}
           onNotify={notify}
           onPrintDossier={handlePrintDossier}

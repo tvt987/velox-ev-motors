@@ -386,3 +386,77 @@ export function IconPinBuild(props: IconProps) {
     </svg>
   );
 }
+
+export function IconSteeringWheel(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="10" cy="10" r="7.2" />
+      <circle cx="10" cy="10" r="2" />
+      <path d="M3.2 8.8H8M12 8.8H16.8M10 12V17" />
+    </svg>
+  );
+}
+
+export function IconLinkShare(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M8.5 11.5L11.5 8.5" />
+      <path d="M11 6L13 4A2.8 2.8 0 0 1 17 8L15 10" />
+      <path d="M9 14L7 16A2.8 2.8 0 0 1 3 12L5 10" />
+    </svg>
+  );
+}
+
+export function IconHotspotPin(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="10" cy="10" r="2.6" fill="currentColor" />
+      <circle cx="10" cy="10" r="6.5" strokeDasharray="3 2.2" />
+    </svg>
+  );
+}
+
+export function IconFlagCheckered(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M4.5 3V17.5" />
+      <path d="M4.5 3.5H15.5L13.5 7L15.5 10.5H4.5" />
+      <path d="M8.2 3.5V10.5M11.8 3.5V10.5M4.5 7H13.5" />
+    </svg>
+  );
+}
+
+export function IconCockpitView(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M2.5 12.5C3.5 7.2 6.2 4.5 10 4.5C13.8 4.5 16.5 7.2 17.5 12.5" />
+      <path d="M3 13.5H17" />
+      <rect x="6.5" y="10" width="7" height="3.5" rx="0.8" />
+    </svg>
+  );
+}
+
+export function IconReset(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M4.2 8.5A6.2 6.2 0 1 1 5.5 14" />
+      <path d="M3.5 4.5V8.8H7.8" />
+    </svg>
+  );
+}
+
+export function IconChevronLeft(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M12.5 4.5L7 10L12.5 15.5" />
+    </svg>
+  );
+}
+
+export function IconChevronRight(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M7.5 4.5L13 10L7.5 15.5" />
+    </svg>
+  );
+}

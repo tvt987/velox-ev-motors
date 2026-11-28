@@ -1,9 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import {
+  createInitialDriveState,
+  DRIVE_GHOST_RIVALS,
+  resetToFreeDrive,
+  startGhostDragRace,
+  stepDrivePhysics,
+} from '../engines/drivePhysicsEngine';
+import { EvHarmonicSynth } from '../engines/evHarmonicSynth';
 import {
   createCockpitOledController,
   type CockpitOledController,
 } from '../scene/cockpitOledTexture';
+import {
+  createDriveTrackEnvironment,
+  type DriveTrackController,
+} from '../scene/driveTrackEnvironment';
 import {
   createAerodynamicMirrorGroup,
   createCantrailArchGeometry,
@@ -19,14 +31,25 @@ import {
 } from '../scene/hypercarSculpt';
 import { createShowroomStudioEnvironment } from '../scene/studioEnvironment';
 import type {
+  CabinAmbientId,
   CameraPreset,
   ComputedBuildSpec,
+  DriveCameraMode,
+  DriveGhostRivalId,
   DriveMode,
+  DrivePhysicsState,
+  HotspotId,
   Language,
   LightingEnv,
   ThemeMode,
 } from '../types/velox';
 import { EvStudioBlueprint } from './EvStudioBlueprint';
+import {
+  CABIN_AMBIENT_PRESETS,
+  CockpitOsDeck,
+  DriveHudOverlay,
+  type PedalState,
+} from './VeloxStageOverlays';
 
 export interface VeloxStage3DProps {
   spec: ComputedBuildSpec;
@@ -44,6 +67,12 @@ export interface VeloxStage3DProps {
   downforceKg: number;
   powerDrawKw: number;
   lightingEnv: LightingEnv;
+  driveModeActive: boolean;
+  hotspotsEnabled: boolean;
+  onHotspotAction?: (id: HotspotId) => void;
+  onChangeDriveMode?: (mode: DriveMode) => void;
+  onToggleHeadlights?: () => void;
+  onToggleDoors?: () => void;
   onCaptureReady?: (captureFn: (() => HTMLCanvasElement | null) | null) => void;
 }
 
@@ -78,12 +107,79 @@ const CAMERA_PRESETS: Record<CameraPreset, CameraPresetTarget> = {
   front: { yaw: -1.44, pitch: 0.13, radius: 4.25, lookAt: [-1.42, 0.52, 0] },
   rear: { yaw: 2.28, pitch: 0.19, radius: 4.55, lookAt: [1.18, 0.62, 0] },
   gullwing: { yaw: -0.56, pitch: 0.32, radius: 5.25, lookAt: [0.05, 0.88, 0] },
-  cockpit: { yaw: 1.57, pitch: 0.08, radius: 0.68, lookAt: [-0.38, 0.91, 0.0] },
+  cockpit: { yaw: 1.56, pitch: 0.06, radius: 0.72, lookAt: [-0.46, 0.96, 0.04] },
   xray: { yaw: -0.92, pitch: 0.42, radius: 5.9, lookAt: [0, 0.62, 0] },
   wheel: { yaw: -0.22, pitch: 0.11, radius: 2.18, lookAt: [-1.46, 0.39, 0.84] },
   roof: { yaw: -0.38, pitch: 1.14, radius: 6.1, lookAt: [0, 0.64, 0] },
   track: { yaw: 2.58, pitch: 0.12, radius: 4.7, lookAt: [0.32, 0.52, 0] },
 };
+
+interface HotspotMeta {
+  id: HotspotId;
+  labelEn: string;
+  labelVi: string;
+  shortEn: string;
+  shortVi: string;
+  subEn: string;
+  subVi: string;
+  anchor: [number, number, number];
+}
+
+function getModelHotspots(modelId: ComputedBuildSpec['model']['id']): HotspotMeta[] {
+  const m = getHypercarSculptMetrics(modelId);
+  return [
+    {
+      id: 'doors',
+      labelEn: 'Gullwing Doors',
+      labelVi: 'Cửa Cánh Chim',
+      shortEn: 'Doors',
+      shortVi: 'Cửa',
+      subEn: 'Carbon Butterfly Hinge',
+      subVi: 'Bản lề Carbon thủy lực',
+      anchor: [-0.22, m.canopyPeakY - 0.26, m.canopyBaseHalfW * 0.95],
+    },
+    {
+      id: 'lights',
+      labelEn: 'Matrix LED Beams',
+      labelVi: 'Đèn Matrix LED',
+      shortEn: 'Matrix LED',
+      shortVi: 'Đèn LED',
+      subEn: 'Adaptive Laser Optics',
+      subVi: 'Quang học Laser thích ứng',
+      anchor: [-m.halfLen + 0.28, m.frontLightY + 0.1, m.frontHalfWidth * 0.72],
+    },
+    {
+      id: 'wing',
+      labelEn: 'Active Carbon Wing',
+      labelVi: 'Cánh Gió Carbon Chủ Động',
+      shortEn: 'Active Wing',
+      shortVi: 'Cánh Gió',
+      subEn: 'Air-Brake +28° Aero',
+      subVi: 'Phanh gió +28° chủ động',
+      anchor: [m.halfLen - 0.04, m.spoilerBaseY + 0.24, -0.22],
+    },
+    {
+      id: 'brakes',
+      labelEn: 'Ceramic 6-Piston Brakes',
+      labelVi: 'Phanh Gốm 6-Piston',
+      shortEn: 'CCM Brakes',
+      shortVi: 'Phanh Gốm',
+      subEn: '420mm Cross-Drilled CCM',
+      subVi: 'Đĩa gốm Carbon 420mm',
+      anchor: [-m.wheelbaseHalf, m.tireRadius + 0.05, m.frontTrackHalf + 0.18],
+    },
+    {
+      id: 'battery',
+      labelEn: '800V Solid-State Pack',
+      labelVi: 'Pin Thể Rắn 800V',
+      shortEn: '800V Pack',
+      shortVi: 'Pin 800V',
+      subEn: 'X-Ray Chassis View',
+      subVi: 'Mở khung gầm X-Ray',
+      anchor: [0.08, m.floorY + 0.22, m.waistHalfWidth * 0.96],
+    },
+  ];
+}
 
 interface AirflowParticleMeta {
   curveIdx: number;
@@ -93,6 +189,7 @@ interface AirflowParticleMeta {
 }
 
 interface DynamicCarRefs {
+  chassisPivot: THREE.Group;
   paintMat: THREE.MeshPhysicalMaterial;
   glassMat: THREE.MeshPhysicalMaterial;
   frontDrlMat: THREE.MeshStandardMaterial;
@@ -100,20 +197,32 @@ interface DynamicCarRefs {
   rearOledMat: THREE.MeshStandardMaterial;
   rearBladeMat: THREE.MeshStandardMaterial;
   rainLightMat: THREE.MeshStandardMaterial;
+  brakeFlareGroup: THREE.Group;
+  brakeFlareMat: THREE.MeshBasicMaterial;
+  discMat: THREE.MeshStandardMaterial;
   caliperMat: THREE.MeshPhysicalMaterial;
   baseCaliperEmissive: number;
+  cabinAmbientMat: THREE.MeshStandardMaterial;
+  cabinLights: THREE.PointLight[];
+  yokeGroup: THREE.Group;
   headlightBeamGroup: THREE.Group;
   spoilerGroup: THREE.Group;
   spoilerBaseY: number;
   spoilerStruts: THREE.Mesh[];
   canopyGroup: THREE.Group;
+  canopyGlassMesh: THREE.Mesh;
   underbodyMesh: THREE.Mesh;
   xrayChassisGroup: THREE.Group;
   xrayWireGroup: THREE.Group;
   torqueLineMats: THREE.MeshStandardMaterial[];
   batteryCellMats: THREE.MeshStandardMaterial[];
   wheelSpinners: THREE.Object3D[];
+  frontWheelPivots: THREE.Group[];
   tireRadius: number;
+  cockpitY: number;
+  dashBaseY: number;
+  canopyPeakY: number;
+  cockpitPovCowl: THREE.Group;
   leftDoorPivot: THREE.Group;
   rightDoorPivot: THREE.Group;
   doorStruts: THREE.Mesh[];
@@ -123,6 +232,7 @@ interface DynamicCarRefs {
   airflowParticlesGeo: THREE.BufferGeometry;
   airflowParticleMeta: AirflowParticleMeta[];
   airflowRibbonMats: THREE.MeshBasicMaterial[];
+  raycastTargets: THREE.Object3D[];
 }
 
 interface LightingRefs {
@@ -134,6 +244,7 @@ interface LightingRefs {
   fillLight: THREE.DirectionalLight;
   rimCobalt: THREE.DirectionalLight;
   accentLime: THREE.DirectionalLight;
+  showroomStageGroup: THREE.Group;
   floorMat: THREE.MeshPhysicalMaterial;
   floorTexDark: THREE.CanvasTexture | null;
   floorTexLight: THREE.CanvasTexture | null;
@@ -284,13 +395,24 @@ function buildVeloxHypercarGroup(
   forgedCarbonTexture: THREE.CanvasTexture | null,
   contactShadowTexture: THREE.CanvasTexture | null,
 ): { group: THREE.Group; refs: DynamicCarRefs } {
+  const rootGroup = new THREE.Group();
+  const chassisPivot = new THREE.Group();
+  chassisPivot.position.set(0, 0.36, 0);
+  rootGroup.add(chassisPivot);
+
   const group = new THREE.Group();
+  group.position.set(0, -0.36, 0);
+  chassisPivot.add(group);
+
   const wheelSpinners: THREE.Object3D[] = [];
+  const frontWheelPivots: THREE.Group[] = [];
   const torqueLineMats: THREE.MeshStandardMaterial[] = [];
   const batteryCellMats: THREE.MeshStandardMaterial[] = [];
   const doorStruts: THREE.Mesh[] = [];
   const doorShellMeshes: THREE.Mesh[] = [];
   const airflowRibbonMats: THREE.MeshBasicMaterial[] = [];
+  const cabinLights: THREE.PointLight[] = [];
+  const raycastTargets: THREE.Object3D[] = [];
 
   const { model, paint, rim, aeroPackage, wheelStyle, caliper, interior, autonomousFsd } = spec;
   const hasForgedCarbonAero = aeroPackage.id === 'forged-carbon';
@@ -454,6 +576,8 @@ function buildVeloxHypercarGroup(
   bodyMesh.castShadow = true;
   bodyMesh.receiveShadow = true;
   bodyMesh.renderOrder = 3;
+  bodyMesh.userData.hotspotId = 'body-smart';
+  raycastTargets.push(bodyMesh);
   group.add(bodyMesh);
 
   // Recessed side Venturi air-curtain intake blades sculpted cleanly into the rear haunch cove
@@ -580,56 +704,114 @@ function buildVeloxHypercarGroup(
   rearBench.position.set(0.78, cockpitY - 0.04, 0);
   cockpitGroup.add(rearBench);
 
-  const dashWing = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.12, m.canopyBaseHalfW * 1.08),
+  // Sculpted Unobstructed Cockpit Dash, Alcantara Cowl, Ambient LED Lightpipe, Panoramic OLED & Carbon Yoke
+  // Elevated cleanly above the lofted monocoque upper deck (m.shoulderMidY + 0.04) inside the glasshouse dome!
+  const dashBaseY = m.shoulderMidY + 0.048;
+
+  const cockpitPovCowl = new THREE.Group();
+  cockpitPovCowl.visible = false;
+  const alcantaraMat = new THREE.MeshStandardMaterial({
+    color: 0x0b0f17,
+    roughness: 0.88,
+    metalness: 0.08,
+  });
+  const cabinDeckApron = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 0.04, m.canopyBaseHalfW * 1.44),
+    alcantaraMat,
+  );
+  cabinDeckApron.position.set(-0.08, dashBaseY - 0.015, 0);
+  cockpitPovCowl.add(cabinDeckApron);
+
+  const povCenterBridge = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 0.085, 0.22),
     carbonMat,
   );
-  dashWing.position.set(-0.46, cockpitY + 0.01, 0);
+  povCenterBridge.position.set(0.08, dashBaseY + 0.032, -0.02);
+  cockpitPovCowl.add(povCenterBridge);
+
+  [-0.115, 0.115].forEach((zTrim) => {
+    const bridgeLed = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.008, 0.01), cyanAmbientMat);
+    bridgeLed.position.set(0.08, dashBaseY + 0.078, -0.02 + zTrim);
+    cockpitPovCowl.add(bridgeLed);
+  });
+  cockpitGroup.add(cockpitPovCowl);
+
+  const dashWing = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.095, m.canopyBaseHalfW * 1.38),
+    alcantaraMat,
+  );
+  dashWing.position.set(-0.52, dashBaseY + 0.04, 0);
   cockpitGroup.add(dashWing);
 
-  const oledBezel = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.165, 0.72), carbonMat);
-  oledBezel.position.set(-0.38, cockpitY + 0.135, 0);
+  // Full-width sweeping Cabin Ambient LED Lightpipe along the dashboard brow
+  const dashAmbientPipe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.018, 0.012, m.canopyBaseHalfW * 1.32),
+    cyanAmbientMat,
+  );
+  dashAmbientPipe.position.set(-0.375, dashBaseY + 0.072, 0);
+  cockpitGroup.add(dashAmbientPipe);
+
+  const oledBezel = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.148, 0.68), carbonMat);
+  oledBezel.position.set(-0.44, dashBaseY + 0.168, 0.06);
   oledBezel.rotation.z = -0.1;
   cockpitGroup.add(oledBezel);
 
-  const oledDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.145), oledScreenMat);
-  oledDisplay.position.set(-0.364, cockpitY + 0.137, 0);
+  const oledDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.128), oledScreenMat);
+  oledDisplay.position.set(-0.425, dashBaseY + 0.17, 0.06);
   oledDisplay.rotation.order = 'YXZ';
   oledDisplay.rotation.y = Math.PI / 2;
   oledDisplay.rotation.x = -0.1;
   cockpitGroup.add(oledDisplay);
 
+  // Open-top Formula/Hypercar Butterfly Carbon Steering Yoke (100% unobstructed view of OLED speedometer!)
   const yokeGroup = new THREE.Group();
-  yokeGroup.position.set(-0.14, cockpitY + 0.08, 0.24);
+  yokeGroup.position.set(-0.14, dashBaseY + 0.065, 0.18);
 
-  const columnGeo = new THREE.CylinderGeometry(0.024, 0.028, 0.22, 12);
+  const columnGeo = new THREE.CylinderGeometry(0.022, 0.026, 0.24, 12);
   columnGeo.rotateZ(Math.PI / 2);
   const columnMesh = new THREE.Mesh(columnGeo, carbonMat);
-  columnMesh.position.set(-0.1, -0.02, 0);
-  columnMesh.rotation.z = 0.2;
+  columnMesh.position.set(-0.11, -0.018, 0);
+  columnMesh.rotation.z = 0.16;
   yokeGroup.add(columnMesh);
 
-  yokeGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.07, 0.098), carbonMat));
-  const yokeCrest = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.014, 0.052), limeAccentMat);
-  yokeCrest.position.set(0.005, 0.01, 0);
+  // Sculpted carbon steering hub + ambient LED center crest
+  yokeGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.056, 0.11), carbonMat));
+  const yokeCrest = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.01, 0.072), cyanAmbientMat);
+  yokeCrest.position.set(0.008, 0.018, 0);
   yokeGroup.add(yokeCrest);
 
-  const yokeBottom = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.024, 0.24), trimChromeMat);
-  yokeBottom.position.set(0.01, -0.068, 0);
+  const yokeBottom = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.018, 0.25), trimChromeMat);
+  yokeBottom.position.set(0.012, -0.054, 0);
   yokeGroup.add(yokeBottom);
 
-  [-0.115, 0.115].forEach((gripZ) => {
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.12, 0.028), interiorAccentMat);
-    grip.position.set(0.014, -0.01, gripZ);
+  [-0.122, 0.122].forEach((gripZ) => {
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.098, 0.024), carbonMat);
+    grip.position.set(0.014, -0.006, gripZ);
     yokeGroup.add(grip);
 
-    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.052, 0.024), trimChromeMat);
-    paddle.position.set(-0.022, 0.016, gripZ * 0.72);
+    const gripStitch = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.065, 0.007), cyanAmbientMat);
+    gripStitch.position.set(0.015, -0.006, gripZ > 0 ? gripZ - 0.011 : gripZ + 0.011);
+    yokeGroup.add(gripStitch);
+
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.048, 0.024), trimChromeMat);
+    paddle.position.set(-0.02, 0.014, gripZ * 0.72);
     yokeGroup.add(paddle);
   });
 
-  yokeGroup.rotation.z = -0.18;
+  yokeGroup.rotation.z = -0.14;
   cockpitGroup.add(yokeGroup);
+
+  // Real 3D Cabin Ambient LED Point Lights (driven live by Velox OS 4.0 Ambient LED selector!)
+  const dashAmbientLight = new THREE.PointLight(0x38bdf8, 1.85, 2.4, 1.7);
+  dashAmbientLight.position.set(-0.22, dashBaseY + 0.24, 0.05);
+  cockpitGroup.add(dashAmbientLight);
+  cabinLights.push(dashAmbientLight);
+
+  const consoleAmbientLight = new THREE.PointLight(0x38bdf8, 1.25, 2.0, 1.7);
+  consoleAmbientLight.position.set(0.18, dashBaseY + 0.18, 0);
+  cockpitGroup.add(consoleAmbientLight);
+  cabinLights.push(consoleAmbientLight);
+
   group.add(cockpitGroup);
 
   // 3) ARTICULATED GULLWING / BUTTERFLY DOORS + AERODYNAMIC TEARDROP WING MIRRORS
@@ -709,15 +891,22 @@ function buildVeloxHypercarGroup(
 
   const leftDoorPivot = createGullwingDoor(-1);
   const rightDoorPivot = createGullwingDoor(1);
+  leftDoorPivot.traverse((o) => {
+    o.userData.hotspotId = 'doors';
+  });
+  rightDoorPivot.traverse((o) => {
+    o.userData.hotspotId = 'doors';
+  });
+  raycastTargets.push(leftDoorPivot, rightDoorPivot);
   group.add(leftDoorPivot);
   group.add(rightDoorPivot);
 
   // 4) CONTINUOUS TEARDROP WRAPAROUND SMOKED-GLASS CANOPY + CANTRAIL ARCHES + FLUSH WINDSHIELD-HEADER OPTICAL SLIT
   const canopyGroup = new THREE.Group();
   const canopyGeo = createLoftedCanopyGeometry(model.id);
-  const canopyMesh = new THREE.Mesh(canopyGeo, glassMat);
-  canopyMesh.renderOrder = 4;
-  canopyGroup.add(canopyMesh);
+  const canopyGlassMesh = new THREE.Mesh(canopyGeo, glassMat);
+  canopyGlassMesh.renderOrder = 4;
+  canopyGroup.add(canopyGlassMesh);
 
   // Sculpted painted A-to-C pillar cantrail roof arches hugging the teardrop dome
   ([-1, 1] as const).forEach((side) => {
@@ -749,7 +938,7 @@ function buildVeloxHypercarGroup(
     slitAperture.position.set(-0.036, 0.001, 0);
     slitGroup.add(slitAperture);
 
-    canopyGroup.add(slitGroup);
+    canopyGlassMesh.add(slitGroup);
   }
   group.add(canopyGroup);
 
@@ -1165,6 +1354,32 @@ function buildVeloxHypercarGroup(
     group.add(oledFin);
   }
 
+  // Rear Crimson Brake Light Flare + Wet-Asphalt Reflection Pool (flares intensely under hard braking!)
+  const brakeFlareGroup = new THREE.Group();
+  brakeFlareGroup.visible = false;
+  const brakeFlareMat = new THREE.MeshBasicMaterial({
+    color: 0xff1e2d,
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const tailGlowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(rearSpanHalf * 2.18, 0.34),
+    brakeFlareMat,
+  );
+  tailGlowPlane.rotation.y = Math.PI / 2;
+  tailGlowPlane.position.set(bodyHalfLen + 0.14, rearLightY, 0);
+  brakeFlareGroup.add(tailGlowPlane);
+
+  const rearRoadGlowGeo = new THREE.PlaneGeometry(2.6, rearSpanHalf * 2.4);
+  rearRoadGlowGeo.rotateX(-Math.PI / 2);
+  const rearRoadGlow = new THREE.Mesh(rearRoadGlowGeo, brakeFlareMat);
+  rearRoadGlow.position.set(bodyHalfLen + 1.35, 0.03, 0);
+  brakeFlareGroup.add(rearRoadGlow);
+  group.add(brakeFlareGroup);
+
   // 9) VELOCITY-RESPONSIVE ACTIVE REAR AERO WING (Cambered Airfoil + CNC Swan-Neck Struts)
   const spoilerBaseY = m.spoilerBaseY;
   const spoilerGroup = new THREE.Group();
@@ -1231,6 +1446,10 @@ function buildVeloxHypercarGroup(
     swanBracket.position.set(-0.02, 0.018, zOff);
     spoilerGroup.add(swanBracket);
   });
+  spoilerGroup.traverse((o) => {
+    o.userData.hotspotId = 'wing';
+  });
+  raycastTargets.push(spoilerGroup);
   group.add(spoilerGroup);
 
   // 10) FOUR STAGGERED FORGED WHEELS + DEEP DARK WHEEL WELLS + CROSS-DRILLED CERAMIC ROTORS + 6-PISTON CALIPERS
@@ -1275,6 +1494,8 @@ function buildVeloxHypercarGroup(
   const discMat = new THREE.MeshStandardMaterial({
     color: rotorTexture ? 0xe2e8f0 : 0x788496,
     map: rotorTexture ?? undefined,
+    emissive: new THREE.Color(0xff4500),
+    emissiveIntensity: 0,
     metalness: 0.86,
     roughness: 0.26,
   });
@@ -1329,18 +1550,24 @@ function buildVeloxHypercarGroup(
     }
     wheelMount.add(wellBacking);
 
+    // Steerable Wheel Hub Pivot (Front wheels visibly steer left/right while well barrels stay fixed!)
+    const steerPivot = new THREE.Group();
+    if (!isRear) {
+      frontWheelPivots.push(steerPivot);
+    }
+
     // Visible Cross-Drilled Carbon-Ceramic Brake Rotor + Alloy Bell Hat
     const discGeo = new THREE.CylinderGeometry(rimRadius * 0.87, rimRadius * 0.87, 0.028, 32);
     discGeo.rotateX(Math.PI / 2);
     const disc = new THREE.Mesh(discGeo, discMat);
     disc.position.z = outSign * (localTireW / 2 - 0.056);
-    wheelMount.add(disc);
+    steerPivot.add(disc);
 
     const discHatGeo = new THREE.CylinderGeometry(rimRadius * 0.34, rimRadius * 0.34, 0.042, 20);
     discHatGeo.rotateX(Math.PI / 2);
     const discHat = new THREE.Mesh(discHatGeo, carbonMat);
     discHat.position.z = outSign * (localTireW / 2 - 0.05);
-    wheelMount.add(discHat);
+    steerPivot.add(discHat);
 
     // Glowing Sculpted 6-Piston Ceramic Monobloc Brake Caliper
     const caliperGeo = new THREE.TorusGeometry(
@@ -1353,7 +1580,7 @@ function buildVeloxHypercarGroup(
     const caliperBlock = new THREE.Mesh(caliperGeo, caliperMat);
     caliperBlock.position.set(0, 0, outSign * (localTireW / 2 - 0.032));
     caliperBlock.rotation.z = wx < 0 ? -0.34 : Math.PI - 1.02;
-    wheelMount.add(caliperBlock);
+    steerPivot.add(caliperBlock);
 
     const spinner = new THREE.Group();
 
@@ -1471,9 +1698,14 @@ function buildVeloxHypercarGroup(
       spinner.add(hub);
     }
 
-    wheelMount.add(spinner);
+    steerPivot.add(spinner);
+    steerPivot.traverse((o) => {
+      o.userData.hotspotId = 'brakes';
+    });
+    raycastTargets.push(steerPivot);
+    wheelMount.add(steerPivot);
     wheelSpinners.push(spinner);
-    group.add(wheelMount);
+    rootGroup.add(wheelMount);
   });
 
   // 11) WIND-TUNNEL ROOFLINE & 3D UNDERBODY VENTURI AIRFLOW STREAMLINES (Cd 0.19) + ANIMATED PHOTONS
@@ -1629,11 +1861,12 @@ function buildVeloxHypercarGroup(
   });
   const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
   shadowPlane.position.y = 0.008;
-  group.add(shadowPlane);
+  rootGroup.add(shadowPlane);
 
   return {
-    group,
+    group: rootGroup,
     refs: {
+      chassisPivot,
       paintMat,
       glassMat,
       frontDrlMat,
@@ -1641,20 +1874,32 @@ function buildVeloxHypercarGroup(
       rearOledMat,
       rearBladeMat,
       rainLightMat,
+      brakeFlareGroup,
+      brakeFlareMat,
+      discMat,
       caliperMat,
       baseCaliperEmissive,
+      cabinAmbientMat: cyanAmbientMat,
+      cabinLights,
+      yokeGroup,
       headlightBeamGroup,
       spoilerGroup,
       spoilerBaseY,
       spoilerStruts,
       canopyGroup,
+      canopyGlassMesh,
       underbodyMesh,
       xrayChassisGroup,
       xrayWireGroup,
       torqueLineMats,
       batteryCellMats,
       wheelSpinners,
+      frontWheelPivots,
       tireRadius,
+      cockpitY,
+      dashBaseY,
+      canopyPeakY: m.canopyPeakY,
+      cockpitPovCowl,
       leftDoorPivot,
       rightDoorPivot,
       doorStruts,
@@ -1664,6 +1909,7 @@ function buildVeloxHypercarGroup(
       airflowParticlesGeo,
       airflowParticleMeta,
       airflowRibbonMats,
+      raycastTargets,
     },
   };
 }
@@ -1684,20 +1930,51 @@ export function VeloxStage3D({
   downforceKg,
   powerDrawKw,
   lightingEnv,
+  driveModeActive,
+  hotspotsEnabled,
+  onHotspotAction,
+  onChangeDriveMode,
+  onToggleHeadlights,
+  onToggleDoors,
   onCaptureReady,
 }: VeloxStage3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+
+  const [driveCameraMode, setDriveCameraMode] = useState<DriveCameraMode>('chase');
+  const [cabinAmbient, setCabinAmbient] = useState<CabinAmbientId>('cobalt');
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [hoveredHotspot, setHoveredHotspot] = useState<HotspotId | null>(null);
+  const [driveTelemetry, setDriveTelemetry] = useState<DrivePhysicsState>(() =>
+    createInitialDriveState('taycan-turbo-gt'),
+  );
+  const [activePedals, setActivePedals] = useState<PedalState>({
+    throttle: false,
+    brake: false,
+    left: false,
+    right: false,
+    boost: false,
+  });
 
   const carContainerRef = useRef<THREE.Group | null>(null);
   const dynamicRefs = useRef<DynamicCarRefs | null>(null);
   const lightingRefs = useRef<LightingRefs | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const oledControllerRef = useRef<CockpitOledController | null>(null);
+  const trackControllerRef = useRef<DriveTrackController | null>(null);
+  const synthRef = useRef<EvHarmonicSynth | null>(null);
   const rotorTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const forgedCarbonTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const contactShadowTextureRef = useRef<THREE.CanvasTexture | null>(null);
+  const hotspotElRefs = useRef<Record<HotspotId, HTMLButtonElement | null>>({
+    doors: null,
+    lights: null,
+    wing: null,
+    brakes: null,
+    battery: null,
+  });
 
+  const specRef = useRef(spec);
   const autoRotateRef = useRef(autoRotate);
   const xrayModeRef = useRef(xrayMode);
   const headlightsRef = useRef(headlightsOn);
@@ -1707,8 +1984,35 @@ export function VeloxStage3D({
   const rollingSpeedRef = useRef(rollingSpeedKmh);
   const driveModeRef = useRef(driveMode);
   const cameraPresetRef = useRef(cameraPreset);
+  const driveModeActiveRef = useRef(driveModeActive);
+  const driveCameraModeRef = useRef<DriveCameraMode>(driveCameraMode);
+  const hotspotsEnabledRef = useRef(hotspotsEnabled);
+  const cabinAmbientRef = useRef<CabinAmbientId>(cabinAmbient);
+  const audioEnabledRef = useRef(audioEnabled);
   const isVisibleRef = useRef(true);
   const onCaptureReadyRef = useRef(onCaptureReady);
+  const onHotspotActionRef = useRef(onHotspotAction);
+
+  const driveStateRef = useRef<DrivePhysicsState>(createInitialDriveState('taycan-turbo-gt'));
+  const raceAutoThrottleRef = useRef(false);
+  const keyInputRef = useRef({
+    throttle: false,
+    brake: false,
+    handbrake: false,
+    left: false,
+    right: false,
+    boost: false,
+  });
+  const pedalInputRef = useRef<PedalState>({
+    throttle: false,
+    brake: false,
+    left: false,
+    right: false,
+    boost: false,
+  });
+
+  const modelHotspots = useMemo(() => getModelHotspots(spec.model.id), [spec.model.id]);
+  const modelHotspotsRef = useRef(modelHotspots);
 
   const orbitRef = useRef<OrbitState>({
     targetYaw: CAMERA_PRESETS.hero.yaw,
@@ -1729,8 +2033,20 @@ export function VeloxStage3D({
   });
 
   useEffect(() => {
+    specRef.current = spec;
+  }, [spec]);
+
+  useEffect(() => {
+    modelHotspotsRef.current = modelHotspots;
+  }, [modelHotspots]);
+
+  useEffect(() => {
     onCaptureReadyRef.current = onCaptureReady;
   }, [onCaptureReady]);
+
+  useEffect(() => {
+    onHotspotActionRef.current = onHotspotAction;
+  }, [onHotspotAction]);
 
   useEffect(() => {
     autoRotateRef.current = autoRotate;
@@ -1765,6 +2081,59 @@ export function VeloxStage3D({
   }, [driveMode]);
 
   useEffect(() => {
+    driveModeActiveRef.current = driveModeActive;
+    if (!driveModeActive) {
+      raceAutoThrottleRef.current = false;
+      const fresh = createInitialDriveState(driveStateRef.current.raceRivalId);
+      driveStateRef.current = fresh;
+      setDriveTelemetry(fresh);
+      setDriveCameraMode('chase');
+      driveCameraModeRef.current = 'chase';
+      if (synthRef.current) {
+        synthRef.current.stop();
+      }
+    }
+  }, [driveModeActive]);
+
+  useEffect(() => {
+    driveCameraModeRef.current = driveCameraMode;
+  }, [driveCameraMode]);
+
+  useEffect(() => {
+    hotspotsEnabledRef.current = hotspotsEnabled;
+  }, [hotspotsEnabled]);
+
+  useEffect(() => {
+    cabinAmbientRef.current = cabinAmbient;
+    const preset =
+      CABIN_AMBIENT_PRESETS.find((p) => p.id === cabinAmbient) ?? CABIN_AMBIENT_PRESETS[0];
+    const dyn = dynamicRefs.current;
+    if (dyn) {
+      dyn.cabinAmbientMat.color.setHex(preset.lightHex);
+      dyn.cabinAmbientMat.emissive.setHex(preset.lightHex);
+      dyn.cabinLights.forEach((light) => {
+        light.color.setHex(preset.lightHex);
+      });
+    }
+  }, [cabinAmbient]);
+
+  useEffect(() => {
+    audioEnabledRef.current = audioEnabled;
+    if (!synthRef.current) {
+      synthRef.current = new EvHarmonicSynth();
+    }
+    const synth = synthRef.current;
+    if (audioEnabled) {
+      synth.setMuted(false);
+      synth.start();
+      const s = driveModeActiveRef.current ? driveStateRef.current.speedKmh : rollingSpeedRef.current;
+      synth.updateTelemetry(s, driveModeActiveRef.current ? Math.abs(driveStateRef.current.longitudinalG) : 0.15);
+    } else {
+      synth.stop();
+    }
+  }, [audioEnabled]);
+
+  useEffect(() => {
     cameraPresetRef.current = cameraPreset;
     const preset = CAMERA_PRESETS[cameraPreset] ?? CAMERA_PRESETS.hero;
     orbitRef.current.targetYaw = preset.yaw;
@@ -1775,9 +2144,13 @@ export function VeloxStage3D({
     orbitRef.current.targetLookZ = preset.lookAt[2];
   }, [cameraPreset]);
 
+  // Sync Showroom OLED Dashboard (in Drive Mode, OLED updates live inside animate loop!)
   useEffect(() => {
+    if (driveModeActive) return;
     const ctrl = oledControllerRef.current;
     if (!ctrl) return;
+    const preset =
+      CABIN_AMBIENT_PRESETS.find((p) => p.id === cabinAmbient) ?? CABIN_AMBIENT_PRESETS[0];
     const isAwd = spec.model.id !== 'urbans';
     const frontTorquePct = !isAwd
       ? 0
@@ -1797,10 +2170,150 @@ export function VeloxStage3D({
       downforceKg,
       powerKw: powerDrawKw,
       modelCode: spec.model.code,
+      ambientHex: preset.hex,
     });
-  }, [rollingSpeedKmh, driveMode, downforceKg, powerDrawKw, spec.model.code, spec.model.id]);
+  }, [
+    driveModeActive,
+    cabinAmbient,
+    rollingSpeedKmh,
+    driveMode,
+    downforceKg,
+    powerDrawKw,
+    spec.model.code,
+    spec.model.id,
+  ]);
 
-  // Initialize Three.js WebGL2 Studio Renderer once
+  const syncVisualPedals = useCallback(() => {
+    const k = keyInputRef.current;
+    const p = pedalInputRef.current;
+    setActivePedals({
+      throttle: k.throttle || p.throttle || raceAutoThrottleRef.current,
+      brake: k.brake || k.handbrake || p.brake,
+      left: k.left || p.left,
+      right: k.right || p.right,
+      boost: k.boost || p.boost,
+    });
+  }, []);
+
+  // Keyboard Driving Controls (W/A/S/D, Arrow Keys, Space Air-Brake, Shift 800V Boost)
+  useEffect(() => {
+    if (!driveModeActive) return;
+
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
+
+    const handleKey = (e: KeyboardEvent, down: boolean) => {
+      if (isEditableTarget(e.target)) return;
+      let handled = true;
+      switch (e.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          keyInputRef.current.throttle = down;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          keyInputRef.current.brake = down;
+          if (down) raceAutoThrottleRef.current = false;
+          break;
+        case 'Space':
+          keyInputRef.current.handbrake = down;
+          if (down) raceAutoThrottleRef.current = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          keyInputRef.current.left = down;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          keyInputRef.current.right = down;
+          break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          keyInputRef.current.boost = down;
+          break;
+        default:
+          handled = false;
+      }
+      if (handled) {
+        if (down && (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+          e.preventDefault();
+        }
+        syncVisualPedals();
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => handleKey(e, true);
+    const onKeyUp = (e: KeyboardEvent) => handleKey(e, false);
+    const onBlur = () => {
+      keyInputRef.current = {
+        throttle: false,
+        brake: false,
+        handbrake: false,
+        left: false,
+        right: false,
+        boost: false,
+      };
+      syncVisualPedals();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [driveModeActive, syncVisualPedals]);
+
+  const handlePedalChange = useCallback(
+    (key: keyof PedalState, pressed: boolean) => {
+      pedalInputRef.current[key] = pressed;
+      if (key === 'brake' && pressed) {
+        raceAutoThrottleRef.current = false;
+      }
+      syncVisualPedals();
+    },
+    [syncVisualPedals],
+  );
+
+  const handleSelectRival = useCallback((rivalId: DriveGhostRivalId) => {
+    const next = {
+      ...driveStateRef.current,
+      raceRivalId: rivalId,
+    };
+    driveStateRef.current = next;
+    setDriveTelemetry(next);
+  }, []);
+
+  const handleStartGhostRace = useCallback(() => {
+    const staged = startGhostDragRace(driveStateRef.current, driveStateRef.current.raceRivalId, 3.0);
+    driveStateRef.current = staged;
+    raceAutoThrottleRef.current = true;
+    setDriveTelemetry(staged);
+    syncVisualPedals();
+  }, [syncVisualPedals]);
+
+  const handleResetDrive = useCallback(() => {
+    raceAutoThrottleRef.current = false;
+    const fresh = resetToFreeDrive(driveStateRef.current.raceRivalId);
+    driveStateRef.current = fresh;
+    setDriveTelemetry(fresh);
+    syncVisualPedals();
+  }, [syncVisualPedals]);
+
+  const handleToggleDriveCamera = useCallback(() => {
+    setDriveCameraMode((prev) => (prev === 'chase' ? 'cockpit' : 'chase'));
+  }, []);
+
+  const handleToggleAudio = useCallback(() => {
+    setAudioEnabled((prev) => !prev);
+  }, []);
+
+  // Initialize Three.js WebGL2 Studio + Wet-Asphalt Highway Renderer once
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -1862,7 +2375,7 @@ export function VeloxStage3D({
       33,
       Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
       0.1,
-      80,
+      260,
     );
 
     // 4-Point Architectural Showroom Lighting Rig
@@ -1887,7 +2400,9 @@ export function VeloxStage3D({
 
     scene.fog = new THREE.FogExp2(0x090c14, 0.048);
 
-    // High-Precision Radial Studio Turntable Floor with metric scale ticks & subtle specular clearcoat
+    // Showroom Stage Group (cleanly hidden when entering 3D Test-Drive Highway!)
+    const showroomStageGroup = new THREE.Group();
+
     const floorGeo = new THREE.CircleGeometry(9.6, 84);
     floorGeo.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshPhysicalMaterial({
@@ -1901,7 +2416,7 @@ export function VeloxStage3D({
     });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.position.y = 0;
-    scene.add(floorMesh);
+    showroomStageGroup.add(floorMesh);
 
     const innerRingGeo = new THREE.RingGeometry(2.58, 2.61, 72);
     innerRingGeo.rotateX(-Math.PI / 2);
@@ -1913,7 +2428,7 @@ export function VeloxStage3D({
     });
     const innerRingMesh = new THREE.Mesh(innerRingGeo, innerRingMat);
     innerRingMesh.position.y = 0.004;
-    scene.add(innerRingMesh);
+    showroomStageGroup.add(innerRingMesh);
 
     const ringGeo = new THREE.RingGeometry(3.25, 3.3, 72);
     ringGeo.rotateX(-Math.PI / 2);
@@ -1925,7 +2440,7 @@ export function VeloxStage3D({
     });
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
     ringMesh.position.y = 0.005;
-    scene.add(ringMesh);
+    showroomStageGroup.add(ringMesh);
 
     const outerRingGeo = new THREE.RingGeometry(4.18, 4.21, 72);
     outerRingGeo.rotateX(-Math.PI / 2);
@@ -1937,9 +2452,8 @@ export function VeloxStage3D({
     });
     const outerRingMesh = new THREE.Mesh(outerRingGeo, outerRingMat);
     outerRingMesh.position.y = 0.004;
-    scene.add(outerRingMesh);
+    showroomStageGroup.add(outerRingMesh);
 
-    // Overhead Physical Architectural Softbox Ceiling Diffuser Strips (reflected & softly visible overhead)
     const ceilingSoftboxMats: THREE.MeshBasicMaterial[] = [];
     const softboxHousingMat = new THREE.MeshStandardMaterial({
       color: 0x161d29,
@@ -1954,7 +2468,7 @@ export function VeloxStage3D({
         softboxHousingMat,
       );
       housing.position.set(0, 4.55, zPos);
-      scene.add(housing);
+      showroomStageGroup.add(housing);
 
       const diffMat = new THREE.MeshBasicMaterial({
         color: idx === 1 ? 0xe0f2fe : 0xf8fafc,
@@ -1965,10 +2479,11 @@ export function VeloxStage3D({
       const diffuser = new THREE.Mesh(new THREE.PlaneGeometry(stripLen, stripWid), diffMat);
       diffuser.rotation.x = Math.PI / 2;
       diffuser.position.set(0, 4.52, zPos);
-      scene.add(diffuser);
+      showroomStageGroup.add(diffuser);
     });
+    scene.add(showroomStageGroup);
 
-    // Midnight Tunnel Arches Group
+    // Midnight Tunnel Arches Group (Showroom Lighting Env)
     const tunnelGroup = new THREE.Group();
     tunnelGroup.visible = false;
     const archGlowMat = new THREE.MeshBasicMaterial({
@@ -1997,7 +2512,7 @@ export function VeloxStage3D({
     });
     scene.add(tunnelGroup);
 
-    // 4th Studio Environment: Full 360-Degree Architectural Daylight Pavilion (Concrete & Glass Polestar/Porsche Gallery)
+    // Architectural Daylight Pavilion (Showroom Lighting Env)
     const pavilionGroup = new THREE.Group();
     pavilionGroup.visible = false;
     const concreteMat = new THREE.MeshStandardMaterial({
@@ -2011,7 +2526,6 @@ export function VeloxStage3D({
       metalness: 0.65,
     });
 
-    // 12-column circular concrete-and-glass architectural pavilion surrounding the turntable 360 degrees
     const pavilionRadius = 9.0;
     const colCount = 12;
     for (let c = 0; c < colCount; c += 1) {
@@ -2035,13 +2549,17 @@ export function VeloxStage3D({
       pavilionGroup.add(mullion);
     }
 
-    // Continuous overhead concrete gallery ring beam
     const ringBeamGeo = new THREE.TorusGeometry(pavilionRadius, 0.22, 10, 48);
     ringBeamGeo.rotateX(Math.PI / 2);
     const ringBeam = new THREE.Mesh(ringBeamGeo, concreteMat);
     ringBeam.position.y = 5.25;
     pavilionGroup.add(ringBeam);
     scene.add(pavilionGroup);
+
+    // 3D Wet-Asphalt Night Highway & Cyan Hologram Ghost Rival Environment
+    const driveTrack = createDriveTrackEnvironment();
+    trackControllerRef.current = driveTrack;
+    scene.add(driveTrack.root);
 
     lightingRefs.current = {
       scene,
@@ -2052,6 +2570,7 @@ export function VeloxStage3D({
       fillLight,
       rimCobalt,
       accentLime,
+      showroomStageGroup,
       floorMat,
       floorTexDark,
       floorTexLight,
@@ -2067,13 +2586,21 @@ export function VeloxStage3D({
     carContainerRef.current = carContainer;
     scene.add(carContainer);
 
+    const getBaseShowroomFov = () => {
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
+      const aspect = w / h;
+      return aspect < 1.1 ? 48 : aspect < 1.38 ? 42 : 33;
+    };
+
     const handleResize = () => {
       if (!container) return;
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
-      const aspect = w / h;
-      camera.aspect = aspect;
-      camera.fov = aspect < 1.1 ? 48 : aspect < 1.38 ? 42 : 33;
+      camera.aspect = w / h;
+      if (!driveModeActiveRef.current) {
+        camera.fov = getBaseShowroomFov();
+      }
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
     };
@@ -2090,7 +2617,6 @@ export function VeloxStage3D({
     );
     intersectionObserver.observe(container);
 
-    // Expose synchronous render-before-capture hook for 1-click 1600x900 Studio Spec Poster PNG export
     const captureFrame = (): HTMLCanvasElement | null => {
       try {
         renderer.render(scene, camera);
@@ -2101,16 +2627,25 @@ export function VeloxStage3D({
     };
     onCaptureReadyRef.current?.(captureFrame);
 
+    // Pointer Orbit Drag + Clean Direct 3D Mesh Raycast Click (< 5px drag)
     const dom = renderer.domElement;
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+
     const onPointerDown = (e: PointerEvent) => {
+      if (driveModeActiveRef.current) return;
       orbitRef.current.dragging = true;
       orbitRef.current.lastX = e.clientX;
       orbitRef.current.lastY = e.clientY;
+      downX = e.clientX;
+      downY = e.clientY;
       dom.style.cursor = 'grabbing';
       dom.setPointerCapture(e.pointerId);
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!orbitRef.current.dragging) return;
+      if (!orbitRef.current.dragging || driveModeActiveRef.current) return;
       const dx = e.clientX - orbitRef.current.lastX;
       const dy = e.clientY - orbitRef.current.lastY;
       orbitRef.current.lastX = e.clientX;
@@ -2122,10 +2657,39 @@ export function VeloxStage3D({
       );
     };
     const onPointerUp = (e: PointerEvent) => {
+      const wasDragging = orbitRef.current.dragging;
       orbitRef.current.dragging = false;
-      dom.style.cursor = 'grab';
+      dom.style.cursor = driveModeActiveRef.current ? 'default' : 'grab';
       if (dom.hasPointerCapture(e.pointerId)) {
         dom.releasePointerCapture(e.pointerId);
+      }
+      if (!wasDragging || driveModeActiveRef.current) return;
+
+      // Direct 3D Raycast click detection without disrupting orbit drag
+      const dragDist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      const dyn = dynamicRefs.current;
+      if (dragDist < 5 && dyn && onHotspotActionRef.current) {
+        const rect = dom.getBoundingClientRect();
+        pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(dyn.raycastTargets, true);
+        if (hits.length > 0) {
+          const hit = hits[0];
+          const tag = hit.object.userData.hotspotId as string | undefined;
+          if (tag === 'doors' || tag === 'wing' || tag === 'brakes' || tag === 'lights') {
+            onHotspotActionRef.current(tag);
+          } else if (tag === 'body-smart') {
+            const localX = hit.point.x;
+            if (localX < -1.45) {
+              onHotspotActionRef.current('lights');
+            } else if (localX > 1.45) {
+              onHotspotActionRef.current('wing');
+            } else {
+              onHotspotActionRef.current('doors');
+            }
+          }
+        }
       }
     };
 
@@ -2137,84 +2701,295 @@ export function VeloxStage3D({
     let rafId = 0;
     let elapsed = 0;
     let lastTimestamp = performance.now();
+    let lastHudSyncMs = 0;
+    let currentCamX = 6.2;
+    let currentCamY = 2.05;
+    let currentCamZ = 0;
+    let currentFov = 33;
     const tempPt = new THREE.Vector3();
+    const projVec = new THREE.Vector3();
+    const coldRotorColor = new THREE.Color(0x991b1b);
+    const hotRotorColor = new THREE.Color(0xff5e00);
+    const moltenRotorColor = new THREE.Color(0xff9e2c);
 
     const animate = (nowMs: number) => {
       rafId = window.requestAnimationFrame(animate);
-      const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastTimestamp) / 1000));
+      const wallDtSec = Math.min(0.32, Math.max(0.001, (nowMs - lastTimestamp) / 1000));
+      const dtSec = Math.min(0.05, wallDtSec);
       lastTimestamp = nowMs;
       if (!isVisibleRef.current) return;
-      elapsed += dtSec * 1.5;
+      elapsed += wallDtSec * 1.5;
 
-      const o = orbitRef.current;
-      if (autoRotateRef.current && !o.dragging && cameraPresetRef.current !== 'cockpit') {
-        o.targetYaw += 0.145 * dtSec;
+      const isDrive = driveModeActiveRef.current;
+      const dyn = dynamicRefs.current;
+      const isCockpitPov = isDrive
+        ? driveCameraModeRef.current === 'cockpit'
+        : cameraPresetRef.current === 'cockpit';
+
+      // A) DRIVE MODE 60FPS FIXED-SUBSTEP PHYSICS & DYNAMIC CHASE / COCKPIT CAMERA
+      let driveState = driveStateRef.current;
+      if (isDrive) {
+        const k = keyInputRef.current;
+        const p = pedalInputRef.current;
+        const userBraking = k.brake || k.handbrake || p.brake;
+        if (raceAutoThrottleRef.current && driveState.racePhase === 'finished') {
+          raceAutoThrottleRef.current = false;
+        }
+        const throttleVal =
+          k.throttle || p.throttle || (raceAutoThrottleRef.current && !userBraking) ? 1 : 0;
+        const brakeVal = k.brake || p.brake ? 1 : 0;
+        const steerVal = (k.right || p.right ? 1 : 0) - (k.left || p.left ? 1 : 0);
+
+        const controls = {
+          throttle: throttleVal,
+          brake: brakeVal,
+          steer: steerVal,
+          handbrake: k.handbrake,
+          boost: k.boost || p.boost,
+        };
+
+        // Fixed-timestep sub-stepping keeps 1:1 real-time physics accuracy across 240Hz GPUs & slow software renderers
+        const subStepMax = 1 / 48;
+        let remaining = wallDtSec;
+        while (remaining > 0.0001) {
+          const stepDt = Math.min(subStepMax, remaining);
+          driveState = stepDrivePhysics(
+            driveState,
+            controls,
+            specRef.current,
+            driveModeRef.current,
+            stepDt,
+          );
+          remaining -= stepDt;
+        }
+        driveStateRef.current = driveState;
+
+        // Position car laterally across the 3-lane highway
+        carContainer.position.set(0, 0, driveState.lateralOffsetM);
+
+        // Update wet-asphalt night track, arches, markers, speed streaks & Hologram Ghost Rival
+        const rival = DRIVE_GHOST_RIVALS[driveState.raceRivalId];
+        driveTrack.update(driveState, wallDtSec, elapsed, rival.accentHex, true);
+
+        // Update live Web Audio 800V Harmonic Synthesizer
+        if (audioEnabledRef.current && synthRef.current) {
+          synthRef.current.updateTelemetry(driveState.speedKmh, Math.abs(driveState.longitudinalG));
+        }
+
+        // Dynamic Chase Camera (FOV 42 -> 58 deg + pullback + >200 km/h micro-vibration) OR Cockpit POV
+        const speedNorm = Math.min(1, driveState.speedKmh / 320);
+        const hiSpeedVib =
+          driveState.speedKmh > 200
+            ? Math.pow((driveState.speedKmh - 200) / 120, 1.8) * 0.018
+            : 0;
+        const vibY = Math.sin(elapsed * 46) * hiSpeedVib;
+        const vibZ = Math.cos(elapsed * 39) * hiSpeedVib * 0.7;
+
+        const camSmooth = 1 - Math.exp(-9.5 * wallDtSec);
+        if (isCockpitPov) {
+          const baseDashY = dyn?.dashBaseY ?? 0.91;
+          const eyeY = (dyn?.canopyPeakY ?? 1.29) - 0.1;
+          const targetX = 0.36;
+          const targetY = eyeY + vibY * 0.4 - driveState.chassisPitchRad * 0.22;
+          const targetZ = driveState.lateralOffsetM + 0.17 + vibZ * 0.3;
+          currentCamX += (targetX - currentCamX) * Math.min(1, camSmooth * 1.9);
+          currentCamY += (targetY - currentCamY) * Math.min(1, camSmooth * 1.9);
+          currentCamZ += (targetZ - currentCamZ) * Math.min(1, camSmooth * 1.9);
+          camera.position.set(currentCamX, currentCamY, currentCamZ);
+          camera.lookAt(
+            -16.0,
+            baseDashY + 0.24 + driveState.chassisPitchRad * 3.0,
+            driveState.lateralOffsetM * 0.92 - driveState.steerAngleRad * 4.5,
+          );
+          const targetFov = 58 + speedNorm * 10;
+          currentFov += (targetFov - currentFov) * camSmooth;
+        } else {
+          const isGhostRaceActive = driveState.racePhase !== 'free';
+          const raceOffsetZ = isGhostRaceActive ? -0.75 : 0;
+          const targetX =
+            (isGhostRaceActive ? 6.45 : 5.85) +
+            speedNorm * 1.3 +
+            (driveState.boostActive ? 0.32 : 0);
+          const targetY = (isGhostRaceActive ? 2.06 : 1.88) + speedNorm * 0.18 + vibY;
+          const targetZ =
+            driveState.lateralOffsetM * 0.72 +
+            raceOffsetZ -
+            driveState.steerAngleRad * 0.55 +
+            vibZ;
+          currentCamX += (targetX - currentCamX) * camSmooth;
+          currentCamY += (targetY - currentCamY) * camSmooth;
+          currentCamZ += (targetZ - currentCamZ) * camSmooth;
+          camera.position.set(currentCamX, currentCamY, currentCamZ);
+          camera.lookAt(
+            isGhostRaceActive ? -9.5 : -6.5,
+            0.78,
+            driveState.lateralOffsetM * 0.56 + (isGhostRaceActive ? -0.95 : 0),
+          );
+          const targetFov = (isGhostRaceActive ? 46 : 42) + speedNorm * 14;
+          currentFov += (targetFov - currentFov) * camSmooth;
+        }
+
+        if (Math.abs(camera.fov - currentFov) > 0.05) {
+          camera.fov = currentFov;
+          camera.updateProjectionMatrix();
+        }
+
+        // Update 3D Cockpit OLED Screen live while driving
+        if (oledControllerRef.current && nowMs - lastHudSyncMs > 52) {
+          const preset =
+            CABIN_AMBIENT_PRESETS.find((p) => p.id === cabinAmbientRef.current) ??
+            CABIN_AMBIENT_PRESETS[0];
+          const isAwd = specRef.current.model.id !== 'urbans';
+          const fTorque = !isAwd ? 0 : driveModeRef.current === 'track' ? 44 : 38;
+          oledControllerRef.current.update({
+            speedKmh: driveState.speedKmh,
+            batterySocPct: Math.max(58, Math.round(92 - driveState.distanceM / 600)),
+            frontTorquePct: fTorque,
+            rearTorquePct: 100 - fTorque,
+            driveMode: driveModeRef.current,
+            downforceKg: Math.round(0.0085 * driveState.speedKmh * driveState.speedKmh),
+            powerKw: Math.abs(driveState.powerKw),
+            modelCode: specRef.current.model.code,
+            ambientHex: preset.hex,
+          });
+        }
+
+        // Sync React HUD telemetry at ~20 Hz (smooth numbers, zero frame drop!)
+        if (nowMs - lastHudSyncMs > 52) {
+          lastHudSyncMs = nowMs;
+          setDriveTelemetry(driveState);
+        }
+      } else {
+        // B) SHOWROOM MODE ORBIT CAMERA
+        driveTrack.update(driveState, dtSec, elapsed, '#22d3ee', false);
+        carContainer.position.set(0, 0, 0);
+
+        const o = orbitRef.current;
+        if (autoRotateRef.current && !o.dragging && cameraPresetRef.current !== 'cockpit') {
+          o.targetYaw += 0.145 * dtSec;
+        }
+
+        const camLambda = cameraPresetRef.current === 'cockpit' ? 11.5 : 7.5;
+        const camAlpha = 1 - Math.exp(-camLambda * wallDtSec);
+        if (isCockpitPov && dyn) {
+          const targetX = 0.36;
+          const targetY = dyn.canopyPeakY - 0.11;
+          const targetZ = 0.16;
+          currentCamX += (targetX - currentCamX) * camAlpha;
+          currentCamY += (targetY - currentCamY) * camAlpha;
+          currentCamZ += (targetZ - currentCamZ) * camAlpha;
+          camera.position.set(currentCamX, currentCamY, currentCamZ);
+          camera.lookAt(-1.25, dyn.dashBaseY + 0.12, 0.06);
+        } else {
+          o.currentYaw += (o.targetYaw - o.currentYaw) * camAlpha;
+          o.currentPitch += (o.targetPitch - o.currentPitch) * camAlpha;
+          o.currentRadius += (o.targetRadius - o.currentRadius) * camAlpha;
+          o.currentLookX += (o.targetLookX - o.currentLookX) * camAlpha;
+          o.currentLookY += (o.targetLookY - o.currentLookY) * camAlpha;
+          o.currentLookZ += (o.targetLookZ - o.currentLookZ) * camAlpha;
+
+          const horizontalR = o.currentRadius * Math.cos(o.currentPitch);
+          const cx = o.currentLookX + Math.sin(o.currentYaw) * horizontalR;
+          const cy = o.currentLookY + Math.sin(o.currentPitch) * o.currentRadius;
+          const cz = o.currentLookZ + Math.cos(o.currentYaw) * horizontalR;
+          camera.position.set(cx, cy, cz);
+          camera.lookAt(o.currentLookX, o.currentLookY, o.currentLookZ);
+          currentCamX = cx;
+          currentCamY = cy;
+          currentCamZ = cz;
+        }
+
+        const targetShowroomFov = isCockpitPov ? 54 : getBaseShowroomFov();
+        currentFov += (targetShowroomFov - currentFov) * camAlpha;
+        if (Math.abs(camera.fov - currentFov) > 0.05) {
+          camera.fov = currentFov;
+          camera.updateProjectionMatrix();
+        }
       }
 
-      const camLambda = cameraPresetRef.current === 'cockpit' ? 11.5 : 7.5;
-      const camAlpha = 1 - Math.exp(-camLambda * dtSec);
-      o.currentYaw += (o.targetYaw - o.currentYaw) * camAlpha;
-      o.currentPitch += (o.targetPitch - o.currentPitch) * camAlpha;
-      o.currentRadius += (o.targetRadius - o.currentRadius) * camAlpha;
-      o.currentLookX += (o.targetLookX - o.currentLookX) * camAlpha;
-      o.currentLookY += (o.targetLookY - o.currentLookY) * camAlpha;
-      o.currentLookZ += (o.targetLookZ - o.currentLookZ) * camAlpha;
-
-      const horizontalR = o.currentRadius * Math.cos(o.currentPitch);
-      camera.position.set(
-        o.currentLookX + Math.sin(o.currentYaw) * horizontalR,
-        o.currentLookY + Math.sin(o.currentPitch) * o.currentRadius,
-        o.currentLookZ + Math.cos(o.currentYaw) * horizontalR,
-      );
-      camera.lookAt(o.currentLookX, o.currentLookY, o.currentLookZ);
-
-      const dyn = dynamicRefs.current;
+      // C) LIVE CAR MECHANICS (Suspension, Wheel Steer, Molten Brake Rotors, Air-Brake, Doors, Lights, X-Ray)
       if (dyn) {
-        const mechAlpha = 1 - Math.exp(-8.0 * dtSec);
-        const speedKmh = rollingSpeedRef.current;
-        const wtOn = windTunnelRef.current;
+        const mechAlpha = 1 - Math.exp(-9.0 * wallDtSec);
+        const speedKmh = isDrive ? driveState.speedKmh : rollingSpeedRef.current;
+        const wtOn = !isDrive && windTunnelRef.current;
         const effectiveAeroSpeed = wtOn ? Math.max(135, speedKmh) : speedKmh;
 
+        // 0) Suspension Pitch, Roll & Front Wheel Steering + Yoke Steering
+        const targetPitch = isDrive ? driveState.chassisPitchRad : 0;
+        const targetRoll = isDrive ? driveState.chassisRollRad : 0;
+        const microRumble =
+          isDrive && driveState.speedKmh > 200
+            ? Math.sin(elapsed * 52) * 0.0028 * ((driveState.speedKmh - 200) / 120)
+            : 0;
+        dyn.chassisPivot.rotation.z += (targetPitch - dyn.chassisPivot.rotation.z) * mechAlpha;
+        dyn.chassisPivot.rotation.x += (targetRoll - dyn.chassisPivot.rotation.x) * mechAlpha;
+        dyn.chassisPivot.position.y = 0.36 + microRumble;
+
+        const targetSteer = isDrive ? driveState.steerAngleRad : 0;
+        dyn.frontWheelPivots.forEach((pivot) => {
+          pivot.rotation.y += (targetSteer - pivot.rotation.y) * mechAlpha;
+        });
+        dyn.yokeGroup.rotation.x += (-targetSteer * 2.4 - dyn.yokeGroup.rotation.x) * mechAlpha;
+
         // 1) Dynamic Driving Speed Wheel Spin
-        if (speedKmh > 0) {
+        if (speedKmh > 0.2) {
           const speedMs = speedKmh / 3.6;
           const omegaStep = (speedMs / dyn.tireRadius) * dtSec;
           dyn.wheelSpinners.forEach((w) => {
             w.rotation.z += omegaStep;
           });
-        } else if (autoRotateRef.current) {
+        } else if (!isDrive && autoRotateRef.current) {
           dyn.wheelSpinners.forEach((w) => {
             w.rotation.z += 0.72 * dtSec;
           });
         }
 
-        // 2) Velocity-Responsive Active Rear Aero Wing
+        // 2) Active Rear Aero Wing & Automatic Steep Air-Brake (+28 deg)
+        const airBrake = isDrive && driveState.airBrakeActive;
         const wingAuto = effectiveAeroSpeed > 120;
-        const wingDeployed = spoilerRef.current || wingAuto;
+        const wingDeployed = airBrake || spoilerRef.current || wingAuto;
         const velocityRatio = Math.max(0, Math.min(1, (effectiveAeroSpeed - 80) / 180));
-        const targetSpoilerY = wingDeployed
-          ? dyn.spoilerBaseY + 0.16 + velocityRatio * 0.12
-          : dyn.spoilerBaseY + velocityRatio * 0.04;
-        const targetSpoilerRotZ = wingDeployed
-          ? 0.24 + velocityRatio * 0.22
-          : 0.04 + velocityRatio * 0.06;
+        const targetSpoilerY = airBrake
+          ? dyn.spoilerBaseY + 0.27
+          : wingDeployed
+            ? dyn.spoilerBaseY + 0.16 + velocityRatio * 0.11
+            : dyn.spoilerBaseY + velocityRatio * 0.04;
+        const targetSpoilerRotZ = airBrake
+          ? 0.56 // Dramatic +32 deg Air-Brake wall!
+          : wingDeployed
+            ? 0.24 + velocityRatio * 0.22
+            : 0.04 + velocityRatio * 0.06;
 
         dyn.spoilerGroup.position.y += (targetSpoilerY - dyn.spoilerGroup.position.y) * mechAlpha;
         dyn.spoilerGroup.rotation.z += (targetSpoilerRotZ - dyn.spoilerGroup.rotation.z) * mechAlpha;
-        const strutScaleY = wingDeployed ? 1.55 + velocityRatio * 0.35 : 0.65;
+        const strutScaleY = airBrake ? 2.05 : wingDeployed ? 1.55 + velocityRatio * 0.35 : 0.65;
         dyn.spoilerStruts.forEach((s) => {
           s.scale.y += (strutScaleY - s.scale.y) * mechAlpha;
         });
 
-        // 3) Glowing Ceramic Brake Caliper Thermal Intensity
+        // 3) Glowing Hot Carbon-Ceramic Brake Rotors + Ceramic Caliper Thermal Glow
+        const brakeHeat = isDrive ? driveState.brakeHeat : 0;
+        if (brakeHeat > 0.02) {
+          if (brakeHeat < 0.5) {
+            dyn.discMat.emissive.copy(coldRotorColor).lerp(hotRotorColor, brakeHeat * 2);
+          } else {
+            dyn.discMat.emissive.copy(hotRotorColor).lerp(moltenRotorColor, (brakeHeat - 0.5) * 2);
+          }
+          dyn.discMat.emissiveIntensity = brakeHeat * 4.8;
+        } else {
+          dyn.discMat.emissiveIntensity += (0 - dyn.discMat.emissiveIntensity) * mechAlpha;
+        }
+
         const trackThermalBoost =
-          (driveModeRef.current === 'track' ? 0.24 : 0.06) + (speedKmh / 260) * 0.42;
+          (driveModeRef.current === 'track' ? 0.24 : 0.06) +
+          (speedKmh / 260) * 0.42 +
+          brakeHeat * 1.4;
         const targetCaliperEmissive = dyn.baseCaliperEmissive + trackThermalBoost;
         dyn.caliperMat.emissiveIntensity +=
           (targetCaliperEmissive - dyn.caliperMat.emissiveIntensity) * mechAlpha;
 
-        // 4) Articulated Gullwing Doors Animation (flush closed contour -> dramatic open wing)
-        const doorsOpen = openDoorsRef.current;
+        // 4) Articulated Gullwing Doors (auto-close safely when driving > 15 km/h)
+        const doorsOpen = openDoorsRef.current && (!isDrive || driveState.speedKmh < 15);
         const targetLeftDoorRotX = doorsOpen ? 1.85 : 0.0;
         const targetRightDoorRotX = doorsOpen ? -1.85 : 0.0;
         dyn.leftDoorPivot.rotation.x += (targetLeftDoorRotX - dyn.leftDoorPivot.rotation.x) * mechAlpha;
@@ -2227,18 +3002,19 @@ export function VeloxStage3D({
           mesh.visible = showDoorWings;
         });
 
-        // 5) Exploded X-Ray 800V Chassis OR Unobstructed Cockpit POV
-        const isXray = xrayModeRef.current;
-        const isCockpitPov = cameraPresetRef.current === 'cockpit';
+        // 5) Exploded X-Ray 800V Chassis OR Unobstructed Cockpit POV (keep painted cantrail pillars visible!)
+        const isXray = !isDrive && xrayModeRef.current;
         const targetCanopyY = isXray ? 0.34 : 0.0;
         dyn.canopyGroup.position.y += (targetCanopyY - dyn.canopyGroup.position.y) * mechAlpha;
-        dyn.canopyGroup.visible = !isCockpitPov;
+        dyn.canopyGroup.visible = true;
+        dyn.canopyGlassMesh.visible = !isCockpitPov;
+        dyn.cockpitPovCowl.visible = isCockpitPov && !isXray;
 
         const targetBodyOpacity = isXray ? 0.13 : 1.0;
         dyn.paintMat.opacity += (targetBodyOpacity - dyn.paintMat.opacity) * mechAlpha;
         dyn.paintMat.depthWrite = !isXray && dyn.paintMat.opacity > 0.95;
 
-        const targetGlassOpacity = isXray ? 0.2 : isCockpitPov ? 0.12 : 0.87;
+        const targetGlassOpacity = isXray ? 0.2 : isCockpitPov ? 0.08 : 0.87;
         dyn.glassMat.opacity += (targetGlassOpacity - dyn.glassMat.opacity) * mechAlpha;
 
         dyn.underbodyMesh.visible = !isXray;
@@ -2255,25 +3031,33 @@ export function VeloxStage3D({
           });
         }
 
-        // 6) Matrix LED DRL & Full-Width Red OLED Tailbar Optics
-        const lightsOn = headlightsRef.current;
+        // 6) Matrix LED DRL + Full-Width Crimson OLED Brake Light Flare
+        const lightsOn = isDrive ? true : headlightsRef.current;
+        const braking = isDrive && driveState.brakeLightsOn;
         dyn.headlightBeamGroup.visible = lightsOn && !isXray;
         const drlPulse = lightsOn ? 3.8 + Math.sin(elapsed * 2.2) * 0.24 : 0.22;
         dyn.frontDrlMat.emissiveIntensity += (drlPulse - dyn.frontDrlMat.emissiveIntensity) * mechAlpha;
         dyn.matrixLensMat.emissiveIntensity +=
           ((lightsOn ? 4.3 : 0.28) - dyn.matrixLensMat.emissiveIntensity) * mechAlpha;
-        dyn.rearOledMat.emissiveIntensity +=
-          ((lightsOn ? 3.6 : 0.42) - dyn.rearOledMat.emissiveIntensity) * mechAlpha;
-        dyn.rearBladeMat.emissiveIntensity +=
-          ((lightsOn ? 3.9 : 0.48) - dyn.rearBladeMat.emissiveIntensity) * mechAlpha;
+
+        const targetRearOled = braking ? 9.8 : lightsOn ? 3.8 : 0.42;
+        const targetRearBlade = braking ? 8.8 : lightsOn ? 4.1 : 0.48;
+        dyn.rearOledMat.emissiveIntensity += (targetRearOled - dyn.rearOledMat.emissiveIntensity) * mechAlpha;
+        dyn.rearBladeMat.emissiveIntensity += (targetRearBlade - dyn.rearBladeMat.emissiveIntensity) * mechAlpha;
+
+        dyn.brakeFlareGroup.visible = braking;
+        if (braking) {
+          dyn.brakeFlareMat.opacity = 0.44 + Math.sin(elapsed * 18) * 0.06;
+        }
+
         dyn.rainLightMat.emissiveIntensity =
-          driveModeRef.current === 'track'
-            ? 2.2 + Math.abs(Math.sin(elapsed * 5.0)) * 2.4
+          driveModeRef.current === 'track' || braking
+            ? 2.6 + Math.abs(Math.sin(elapsed * 6.5)) * 3.2
             : lightsOn
               ? 1.8
               : 0.4;
 
-        // 7) Interactive 3D Wind-Tunnel Aerodynamic Streamlines
+        // 7) Interactive 3D Wind-Tunnel Aerodynamic Streamlines (Showroom Mode)
         dyn.windTunnelGroup.visible = wtOn;
         if (wtOn) {
           const flowStep = (effectiveAeroSpeed / 120) * 0.54 * dtSec;
@@ -2301,6 +3085,38 @@ export function VeloxStage3D({
       }
 
       renderer.render(scene, camera);
+
+      // D) Project 5 Showroom 3D Hotspot Pins directly to DOM at 60fps (Zero React re-renders!)
+      const showPins = !isDrive && !isCockpitPov && hotspotsEnabledRef.current;
+      const cw = container.clientWidth;
+      const ch = container.clientHeight;
+      const hotspots = modelHotspotsRef.current;
+      for (let i = 0; i < hotspots.length; i += 1) {
+        const hs = hotspots[i];
+        const el = hotspotElRefs.current[hs.id];
+        if (!el) continue;
+        if (!showPins || cw <= 0 || ch <= 0) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
+        projVec.set(hs.anchor[0], hs.anchor[1], hs.anchor[2]);
+        projVec.project(camera);
+        const visible = projVec.z > -1 && projVec.z < 1;
+        const sx = (projVec.x * 0.5 + 0.5) * cw;
+        const sy = (-projVec.y * 0.5 + 0.5) * ch;
+        const padX = cw < 520 ? 58 : 76;
+        const inBounds = sx > 16 && sx < cw - 16 && sy > 36 && sy < ch - 28;
+        if (visible && inBounds) {
+          const clampedX = Math.max(padX, Math.min(cw - padX, sx));
+          el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          el.style.opacity = '1';
+          el.style.pointerEvents = 'auto';
+        } else {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+        }
+      }
     };
     rafId = window.requestAnimationFrame(animate);
 
@@ -2314,6 +3130,9 @@ export function VeloxStage3D({
       dom.removeEventListener('pointermove', onPointerMove);
       dom.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('pointercancel', onPointerUp);
+      synthRef.current?.dispose();
+      synthRef.current = null;
+      driveTrack.dispose();
       disposeObjectTree(scene);
       oledCtrl.dispose();
       rotorTex?.dispose();
@@ -2349,10 +3168,19 @@ export function VeloxStage3D({
       forgedCarbonTextureRef.current,
       contactShadowTextureRef.current,
     );
-    refs.xrayChassisGroup.visible = xrayModeRef.current;
-    refs.xrayWireGroup.visible = xrayModeRef.current;
-    refs.underbodyMesh.visible = !xrayModeRef.current;
-    if (xrayModeRef.current) {
+
+    // Apply current Cabin Ambient LED preset cleanly to rebuilt hypercar
+    const preset =
+      CABIN_AMBIENT_PRESETS.find((p) => p.id === cabinAmbientRef.current) ??
+      CABIN_AMBIENT_PRESETS[0];
+    refs.cabinAmbientMat.color.setHex(preset.lightHex);
+    refs.cabinAmbientMat.emissive.setHex(preset.lightHex);
+    refs.cabinLights.forEach((l) => l.color.setHex(preset.lightHex));
+
+    refs.xrayChassisGroup.visible = xrayModeRef.current && !driveModeActiveRef.current;
+    refs.xrayWireGroup.visible = xrayModeRef.current && !driveModeActiveRef.current;
+    refs.underbodyMesh.visible = !(xrayModeRef.current && !driveModeActiveRef.current);
+    if (xrayModeRef.current && !driveModeActiveRef.current) {
       refs.paintMat.opacity = 0.13;
       refs.paintMat.depthWrite = false;
       refs.glassMat.opacity = 0.2;
@@ -2363,7 +3191,7 @@ export function VeloxStage3D({
       refs.spoilerGroup.position.y = refs.spoilerBaseY + 0.17;
       refs.spoilerGroup.rotation.z = 0.26;
     }
-    if (openDoorsRef.current) {
+    if (openDoorsRef.current && !driveModeActiveRef.current) {
       refs.leftDoorPivot.rotation.x = 1.85;
       refs.rightDoorPivot.rotation.x = -1.85;
       refs.doorShellMeshes.forEach((m) => {
@@ -2373,20 +3201,43 @@ export function VeloxStage3D({
         s.visible = true;
       });
     }
-    refs.windTunnelGroup.visible = windTunnelRef.current;
+    refs.windTunnelGroup.visible = windTunnelRef.current && !driveModeActiveRef.current;
 
     carContainer.add(group);
     dynamicRefs.current = refs;
   }, [spec]);
 
-  // Apply 4 Studio Lighting Environments (Obsidian Studio, Midnight Tunnel, Alpine Daylight, Architectural Daylight Pavilion)
+  // Apply Drive Mode Wet-Midnight Highway Lighting OR 4 Showroom Studio Lighting Environments
   useEffect(() => {
     const L = lightingRefs.current;
     const renderer = rendererRef.current;
     if (!L || !renderer) return;
 
+    if (driveModeActive) {
+      L.showroomStageGroup.visible = false;
+      L.tunnelGroup.visible = false;
+      L.pavilionGroup.visible = false;
+      L.scene.background = new THREE.Color(0x030712);
+      L.scene.environment = L.envDark;
+      L.scene.fog = new THREE.FogExp2(0x040917, 0.0076);
+      L.hemi.color.set(0x7dd3fc);
+      L.hemi.groundColor.set(0x030712);
+      L.hemi.intensity = 0.82;
+      L.keyLight.color.set(0xc7e2ff);
+      L.keyLight.intensity = 1.45;
+      L.fillLight.color.set(0x38bdf8);
+      L.fillLight.intensity = 0.85;
+      L.rimCobalt.color.set(0x22d3ee);
+      L.rimCobalt.intensity = 2.6;
+      L.accentLime.color.set(0x84cc16);
+      L.accentLime.intensity = 0.8;
+      renderer.toneMappingExposure = 1.18;
+      return;
+    }
+
+    L.showroomStageGroup.visible = true;
+
     if (lightingEnv === 'pavilion') {
-      // 4th Studio Environment: Architectural Daylight Pavilion (Concrete & Glass Polestar/Porsche Gallery + Warm Sunlight)
       L.scene.background = new THREE.Color(0xeae6de);
       L.scene.environment = L.envPavilion;
       L.scene.fog = new THREE.FogExp2(0xeae6de, 0.026);
@@ -2516,19 +3367,102 @@ export function VeloxStage3D({
       L.ceilingSoftboxMats.forEach((m) => m.color.set(0xf8fafc));
       renderer.toneMappingExposure = 1.24;
     }
-  }, [lightingEnv, theme]);
+  }, [driveModeActive, lightingEnv, theme]);
 
   if (webglFailed) {
     return <EvStudioBlueprint spec={spec} mode="side" theme={theme} lang={lang} />;
   }
 
+  const showCockpitOs =
+    (!driveModeActive && cameraPreset === 'cockpit') ||
+    (driveModeActive && driveCameraMode === 'cockpit');
+
   return (
     <div
-      ref={containerRef}
       data-testid="velox-stage-3d"
-      className="relative h-full w-full touch-pan-y select-none"
+      className="relative h-full w-full overflow-hidden touch-pan-y select-none"
       aria-label={`${spec.model.name} Interactive 3D Hypercar Studio Stage`}
-    />
+    >
+      {/* WebGL Canvas Host */}
+      <div ref={containerRef} className="h-full w-full" />
+
+      {/* 5 Direct 3D World-Projected Showroom Product Tour Hotspot Pins */}
+      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+        {modelHotspots.map((hs) => {
+          const isHovered = hoveredHotspot === hs.id;
+          return (
+            <button
+              key={hs.id}
+              ref={(el) => {
+                hotspotElRefs.current[hs.id] = el;
+              }}
+              type="button"
+              data-testid={`hotspot-pin-${hs.id}`}
+              aria-label={lang === 'vi' ? hs.labelVi : hs.labelEn}
+              onMouseEnter={() => setHoveredHotspot(hs.id)}
+              onMouseLeave={() => setHoveredHotspot((prev) => (prev === hs.id ? null : prev))}
+              onClick={(e) => {
+                e.stopPropagation();
+                onHotspotAction?.(hs.id);
+              }}
+              style={{ opacity: 0, left: 0, top: 0 }}
+              className="group absolute flex items-center gap-1.5 rounded-full border border-white/35 bg-[#050914]/82 px-2 py-1 text-left shadow-[0_4px_18px_rgba(0,0,0,0.55)] backdrop-blur-md transition-colors duration-150 hover:border-lime-400 hover:bg-[#081224]/95 cursor-pointer"
+            >
+              <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime-400/65" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-lime-400 shadow-[0_0_8px_#84cc16]" />
+              </span>
+              <span className="whitespace-nowrap font-mono-tech text-[9px] font-bold tracking-wider text-slate-100 uppercase sm:hidden">
+                {lang === 'vi' ? hs.shortVi : hs.shortEn}
+              </span>
+              <span className="hidden whitespace-nowrap font-mono-tech text-[9px] font-bold tracking-wider text-slate-100 uppercase sm:inline">
+                {lang === 'vi' ? hs.labelVi : hs.labelEn}
+              </span>
+              {isHovered && (
+                <span className="hidden whitespace-nowrap border-l border-slate-600/80 pl-1.5 font-mono-tech text-[9px] text-cyan-300 sm:inline">
+                  {lang === 'vi' ? hs.subVi : hs.subEn}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Playable 3D Test-Drive & Hologram Ghost Drag Race HUD */}
+      {driveModeActive && (
+        <DriveHudOverlay
+          telemetry={driveTelemetry}
+          lang={lang}
+          driveCameraMode={driveCameraMode}
+          audioEnabled={audioEnabled}
+          activeKeys={activePedals}
+          onSelectRival={handleSelectRival}
+          onStartRace={handleStartGhostRace}
+          onResetDrive={handleResetDrive}
+          onToggleCameraMode={handleToggleDriveCamera}
+          onToggleAudio={handleToggleAudio}
+          onPedalChange={handlePedalChange}
+        />
+      )}
+
+      {/* Interactive Velox OS 4.0 Center Console Mini-Deck (Cockpit POV in Showroom & Drive Mode) */}
+      {showCockpitOs && (
+        <CockpitOsDeck
+          lang={lang}
+          isDriveMode={driveModeActive}
+          cabinAmbient={cabinAmbient}
+          driveMode={driveMode}
+          headlightsOn={headlightsOn}
+          openDoors={openDoors}
+          audioEnabled={audioEnabled}
+          onSelectAmbient={setCabinAmbient}
+          onChangeDriveMode={(mode) => onChangeDriveMode?.(mode)}
+          onToggleHeadlights={() => onToggleHeadlights?.()}
+          onToggleDoors={() => onToggleDoors?.()}
+          onToggleAudio={handleToggleAudio}
+        />
+      )}
+    </div>
   );
 }
 
