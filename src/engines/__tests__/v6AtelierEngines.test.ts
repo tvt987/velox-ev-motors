@@ -17,6 +17,7 @@ import {
   createCurvedSplitterGeometry,
   createLoftedCanopyGeometry,
   createLoftedMonocoqueGeometry,
+  getCockpitInteriorLayout,
   getHypercarSculptMetrics,
   sampleBodyPlanProfile,
   sampleCanopyProfile,
@@ -320,6 +321,48 @@ describe('Velox v6.0 Pininfarina/Rimac 3D Hypercar Monocoque Sculpt Geometry (hy
       expect(Math.abs(pose.y - canopyMid.yCrown)).toBeLessThan(0.02);
       expect(pose.y).toBeLessThan(m.canopyPeakY);
       expect(pose.tiltZ).toBeGreaterThan(0.15);
+    });
+  });
+
+  it('keeps the recessed dashboard wing and panoramic OLED screen strictly inside the sloped canopy glass across all 3 models', () => {
+    const models = ['gt9', 'crossx', 'urbans'] as const;
+    models.forEach((modelId) => {
+      const layout = getCockpitInteriorLayout(modelId);
+      const canopyGeo = createLoftedCanopyGeometry(modelId);
+      const pos = canopyGeo.getAttribute('position');
+
+      const getLocalDomeY = (x: number, z: number): number => {
+        let best = -Infinity;
+        for (let i = 0; i < pos.count; i += 1) {
+          if (Math.abs(pos.getX(i) - x) < 0.055 && Math.abs(Math.abs(pos.getZ(i)) - Math.abs(z)) < 0.055) {
+            if (pos.getY(i) > best) best = pos.getY(i);
+          }
+        }
+        return best;
+      };
+
+      // Check 3.66:1 OLED canvas aspect ratio
+      const aspect = layout.oledBezel.displayWidth / layout.oledBezel.displayHeight;
+      expect(Math.abs(aspect - 1024 / 280)).toBeLessThan(0.02);
+
+      // OLED top corners (center, driver edge, passenger edge) must clear canopy dome by >= 6cm
+      const oledTopY = layout.oledBezel.y + layout.oledBezel.heightY * 0.5;
+      const oledHalfZ = layout.oledBezel.widthZ * 0.5;
+      [layout.oledBezel.z, layout.oledBezel.z + oledHalfZ, layout.oledBezel.z - oledHalfZ].forEach((zPt) => {
+        const domeY = getLocalDomeY(layout.oledBezel.x, zPt);
+        expect(domeY - oledTopY).toBeGreaterThan(0.06);
+      });
+
+      // Dashboard wing front corners must clear front windshield slope by >= 6cm
+      const wingFrontX = layout.dashWing.x - layout.dashWing.sizeX * 0.5;
+      const wingTopY = layout.dashWing.y + layout.dashWing.sizeY * 0.5;
+      const wingHalfZ = layout.dashWing.sizeZ * 0.5;
+      [0, wingHalfZ].forEach((zPt) => {
+        const domeY = getLocalDomeY(wingFrontX, zPt);
+        expect(domeY - wingTopY).toBeGreaterThan(0.06);
+      });
+
+      canopyGeo.dispose();
     });
   });
 });

@@ -25,6 +25,7 @@ import {
   createLoftedMonocoqueGeometry,
   createRadialTurntableFloorTexture,
   createSoftContactShadowTexture,
+  getCockpitInteriorLayout,
   getHypercarSculptMetrics,
   sampleBodyPlanProfile,
   sampleFlushHeaderOpticalPose,
@@ -107,7 +108,7 @@ const CAMERA_PRESETS: Record<CameraPreset, CameraPresetTarget> = {
   front: { yaw: -1.44, pitch: 0.13, radius: 4.25, lookAt: [-1.42, 0.52, 0] },
   rear: { yaw: 2.28, pitch: 0.19, radius: 4.55, lookAt: [1.18, 0.62, 0] },
   gullwing: { yaw: -0.56, pitch: 0.32, radius: 5.25, lookAt: [0.05, 0.88, 0] },
-  cockpit: { yaw: 1.56, pitch: 0.06, radius: 0.72, lookAt: [-0.46, 0.96, 0.04] },
+  cockpit: { yaw: 1.56, pitch: 0.06, radius: 0.72, lookAt: [-0.27, 0.98, 0.09] },
   xray: { yaw: -0.92, pitch: 0.42, radius: 5.9, lookAt: [0, 0.62, 0] },
   wheel: { yaw: -0.22, pitch: 0.11, radius: 2.18, lookAt: [-1.46, 0.39, 0.84] },
   roof: { yaw: -0.38, pitch: 1.14, radius: 6.1, lookAt: [0, 0.64, 0] },
@@ -704,9 +705,10 @@ function buildVeloxHypercarGroup(
   rearBench.position.set(0.78, cockpitY - 0.04, 0);
   cockpitGroup.add(rearBench);
 
-  // Sculpted Unobstructed Cockpit Dash, Alcantara Cowl, Ambient LED Lightpipe, Panoramic OLED & Carbon Yoke
-  // Elevated cleanly above the lofted monocoque upper deck (m.shoulderMidY + 0.04) inside the glasshouse dome!
-  const dashBaseY = m.shoulderMidY + 0.048;
+  // Sculpted Recessed Cockpit Dash, Alcantara Cowl, Ambient LED Lightpipe, Panoramic OLED & Carbon Yoke
+  // Strictly recessed underneath the sloped Catmull-Rom canopy dome via getCockpitInteriorLayout(model.id)
+  const cockpitLayout = getCockpitInteriorLayout(model.id);
+  const dashBaseY = cockpitLayout.dashBaseY;
 
   const cockpitPovCowl = new THREE.Group();
   cockpitPovCowl.visible = false;
@@ -723,59 +725,108 @@ function buildVeloxHypercarGroup(
     envMapIntensity: 1.25,
   });
   const cabinDeckApron = new THREE.Mesh(
-    new THREE.BoxGeometry(1.18, 0.04, m.canopyBaseHalfW * 1.44),
+    new THREE.BoxGeometry(
+      cockpitLayout.cabinDeckApron.sizeX,
+      cockpitLayout.cabinDeckApron.sizeY,
+      cockpitLayout.cabinDeckApron.sizeZ,
+    ),
     alcantaraMat,
   );
-  cabinDeckApron.position.set(-0.08, dashBaseY - 0.015, 0);
+  cabinDeckApron.position.set(
+    cockpitLayout.cabinDeckApron.x,
+    cockpitLayout.cabinDeckApron.y,
+    cockpitLayout.cabinDeckApron.z,
+  );
   cockpitPovCowl.add(cabinDeckApron);
 
   const povCenterBridge = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 0.085, 0.22),
+    new THREE.BoxGeometry(
+      cockpitLayout.povCenterBridge.sizeX,
+      cockpitLayout.povCenterBridge.sizeY,
+      cockpitLayout.povCenterBridge.sizeZ,
+    ),
     alcantaraMat,
   );
-  povCenterBridge.position.set(0.08, dashBaseY + 0.032, -0.04);
+  povCenterBridge.position.set(
+    cockpitLayout.povCenterBridge.x,
+    cockpitLayout.povCenterBridge.y,
+    cockpitLayout.povCenterBridge.z,
+  );
   cockpitPovCowl.add(povCenterBridge);
 
   [-0.115, 0.115].forEach((zTrim) => {
-    const bridgeLed = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.008, 0.01), cyanAmbientMat);
-    bridgeLed.position.set(0.08, dashBaseY + 0.078, -0.04 + zTrim);
+    const bridgeLed = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.008, 0.01), cyanAmbientMat);
+    bridgeLed.position.set(
+      cockpitLayout.povCenterBridge.x,
+      dashBaseY + 0.078,
+      cockpitLayout.povCenterBridge.z + zTrim,
+    );
     cockpitPovCowl.add(bridgeLed);
   });
   cockpitGroup.add(cockpitPovCowl);
 
   const dashWing = new THREE.Mesh(
-    new THREE.BoxGeometry(0.28, 0.095, m.canopyBaseHalfW * 1.38),
+    new THREE.BoxGeometry(
+      cockpitLayout.dashWing.sizeX,
+      cockpitLayout.dashWing.sizeY,
+      cockpitLayout.dashWing.sizeZ,
+    ),
     alcantaraMat,
   );
-  dashWing.position.set(-0.52, dashBaseY + 0.04, 0);
+  dashWing.position.set(cockpitLayout.dashWing.x, cockpitLayout.dashWing.y, cockpitLayout.dashWing.z);
   cockpitGroup.add(dashWing);
 
   // Full-width sweeping Cabin Ambient LED Lightpipe along the dashboard brow
   const dashAmbientPipe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.016, 0.01, m.canopyBaseHalfW * 1.32),
+    new THREE.BoxGeometry(
+      cockpitLayout.dashAmbientPipe.sizeX,
+      cockpitLayout.dashAmbientPipe.sizeY,
+      cockpitLayout.dashAmbientPipe.sizeZ,
+    ),
     cyanAmbientMat,
   );
-  dashAmbientPipe.position.set(-0.375, dashBaseY + 0.074, 0);
+  dashAmbientPipe.position.set(
+    cockpitLayout.dashAmbientPipe.x,
+    cockpitLayout.dashAmbientPipe.y,
+    cockpitLayout.dashAmbientPipe.z,
+  );
   cockpitGroup.add(dashAmbientPipe);
 
-  // Coplanar 3.66:1 Panoramic OLED Instrument Cluster (exact match to 1024x280 canvas — ZERO stretch/clipping!)
-  const oledBezel = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.172, 0.61), carbonMat);
-  oledBezel.position.set(-0.44, dashBaseY + 0.175, 0.09);
-  oledBezel.rotation.z = -0.09;
+  // Coplanar 3.66:1 Panoramic OLED Instrument Cluster recessed strictly inside the canopy dome
+  const oledBezel = new THREE.Mesh(
+    new THREE.BoxGeometry(
+      cockpitLayout.oledBezel.depthX,
+      cockpitLayout.oledBezel.heightY,
+      cockpitLayout.oledBezel.widthZ,
+    ),
+    carbonMat,
+  );
+  oledBezel.position.set(cockpitLayout.oledBezel.x, cockpitLayout.oledBezel.y, cockpitLayout.oledBezel.z);
+  oledBezel.rotation.z = cockpitLayout.oledBezel.rotationZ;
 
-  const oledDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.585, 0.16), oledScreenMat);
-  oledDisplay.position.set(0.0135, 0, 0);
+  const oledDisplay = new THREE.Mesh(
+    new THREE.PlaneGeometry(cockpitLayout.oledBezel.displayWidth, cockpitLayout.oledBezel.displayHeight),
+    oledScreenMat,
+  );
+  oledDisplay.position.set(cockpitLayout.oledBezel.depthX * 0.5 + 0.0025, 0, 0);
   oledDisplay.rotation.y = Math.PI / 2;
   oledBezel.add(oledDisplay);
 
-  const oledTrimLine = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.005, 0.59), cyanAmbientMat);
-  oledTrimLine.position.set(0.004, -0.086, 0);
+  const oledTrimLine = new THREE.Mesh(
+    new THREE.BoxGeometry(0.022, 0.005, cockpitLayout.oledBezel.trimWidth),
+    cyanAmbientMat,
+  );
+  oledTrimLine.position.set(0.003, -(cockpitLayout.oledBezel.heightY * 0.5), 0);
   oledBezel.add(oledTrimLine);
   cockpitGroup.add(oledBezel);
 
   // Bespoke Sculpted Curved Hypercar Carbon Steering Yoke (TubeGeometry + Alcantara Bolsters + Thumb Scroll Wheels)
   const yokeGroup = new THREE.Group();
-  yokeGroup.position.set(-0.14, dashBaseY + 0.072, 0.165);
+  yokeGroup.position.set(
+    cockpitLayout.yokePosition.x,
+    cockpitLayout.yokePosition.y,
+    cockpitLayout.yokePosition.z,
+  );
 
   // Tapered sculpted carbon steering column shroud
   const columnGeo = new THREE.CylinderGeometry(0.024, 0.034, 0.26, 18);
@@ -2868,18 +2919,18 @@ export function VeloxStage3D({
 
         const camSmooth = 1 - Math.exp(-9.5 * wallDtSec);
         if (isCockpitPov) {
-          const baseDashY = dyn?.dashBaseY ?? 0.91;
+          const baseDashY = dyn?.dashBaseY ?? 0.873;
           const eyeY = (dyn?.canopyPeakY ?? 1.29) - 0.1;
-          const targetX = 0.36;
+          const targetX = 0.34;
           const targetY = eyeY + vibY * 0.4 - driveState.chassisPitchRad * 0.22;
-          const targetZ = driveState.lateralOffsetM + 0.17 + vibZ * 0.3;
+          const targetZ = driveState.lateralOffsetM + 0.165 + vibZ * 0.3;
           currentCamX += (targetX - currentCamX) * Math.min(1, camSmooth * 1.9);
           currentCamY += (targetY - currentCamY) * Math.min(1, camSmooth * 1.9);
           currentCamZ += (targetZ - currentCamZ) * Math.min(1, camSmooth * 1.9);
           camera.position.set(currentCamX, currentCamY, currentCamZ);
           camera.lookAt(
             -16.0,
-            baseDashY + 0.24 + driveState.chassisPitchRad * 3.0,
+            baseDashY + 0.22 + driveState.chassisPitchRad * 3.0,
             driveState.lateralOffsetM * 0.92 - driveState.steerAngleRad * 4.5,
           );
           const targetFov = 58 + speedNorm * 10;
@@ -2933,14 +2984,14 @@ export function VeloxStage3D({
         const camLambda = cameraPresetRef.current === 'cockpit' ? 11.5 : 7.5;
         const camAlpha = 1 - Math.exp(-camLambda * wallDtSec);
         if (isCockpitPov && dyn) {
-          const targetX = 0.36;
-          const targetY = dyn.canopyPeakY - 0.11;
-          const targetZ = 0.16;
+          const targetX = 0.34;
+          const targetY = Math.min(dyn.canopyPeakY - 0.11, dyn.dashBaseY + 0.29);
+          const targetZ = 0.165;
           currentCamX += (targetX - currentCamX) * camAlpha;
           currentCamY += (targetY - currentCamY) * camAlpha;
           currentCamZ += (targetZ - currentCamZ) * camAlpha;
           camera.position.set(currentCamX, currentCamY, currentCamZ);
-          camera.lookAt(-1.25, dyn.dashBaseY + 0.12, 0.06);
+          camera.lookAt(-1.25, dyn.dashBaseY + 0.09, 0.09);
         } else {
           o.currentYaw += (o.targetYaw - o.currentYaw) * camAlpha;
           o.currentPitch += (o.targetPitch - o.currentPitch) * camAlpha;

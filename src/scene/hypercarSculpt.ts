@@ -803,3 +803,87 @@ export function createSoftContactShadowTexture(): THREE.CanvasTexture | null {
   tex.needsUpdate = true;
   return tex;
 }
+
+export interface CockpitInteriorLayout {
+  dashBaseY: number;
+  cabinDeckApron: { x: number; y: number; z: number; sizeX: number; sizeY: number; sizeZ: number };
+  povCenterBridge: { x: number; y: number; z: number; sizeX: number; sizeY: number; sizeZ: number };
+  dashWing: { x: number; y: number; z: number; sizeX: number; sizeY: number; sizeZ: number };
+  dashAmbientPipe: { x: number; y: number; z: number; sizeX: number; sizeY: number; sizeZ: number };
+  oledBezel: {
+    x: number;
+    y: number;
+    z: number;
+    depthX: number;
+    heightY: number;
+    widthZ: number;
+    rotationZ: number;
+    displayWidth: number;
+    displayHeight: number;
+    trimWidth: number;
+  };
+  yokePosition: { x: number; y: number; z: number };
+}
+
+/**
+ * Computes recessed 3D cockpit & panoramic OLED dimensions guaranteed to sit strictly
+ * underneath the sloped Catmull-Rom windshield glass dome across gt9, urbans, and crossx.
+ */
+export function getCockpitInteriorLayout(modelId: 'gt9' | 'urbans' | 'crossx'): CockpitInteriorLayout {
+  const m = getHypercarSculptMetrics(modelId);
+  const dashBaseY = m.shoulderMidY + 0.008;
+
+  return {
+    dashBaseY,
+    cabinDeckApron: {
+      x: -0.06,
+      y: dashBaseY - 0.015,
+      z: 0,
+      sizeX: 0.78,
+      sizeY: 0.04,
+      sizeZ: m.canopyBaseHalfW * 1.24,
+    },
+    povCenterBridge: {
+      x: 0.1,
+      y: dashBaseY + 0.032,
+      z: -0.04,
+      sizeX: 0.78,
+      sizeY: 0.085,
+      sizeZ: 0.22,
+    },
+    dashWing: {
+      x: -0.34,
+      y: dashBaseY + 0.028,
+      z: 0,
+      sizeX: 0.22,
+      sizeY: 0.068,
+      sizeZ: m.canopyBaseHalfW * 1.18,
+    },
+    dashAmbientPipe: {
+      x: -0.225,
+      y: dashBaseY + 0.056,
+      z: 0,
+      sizeX: 0.014,
+      sizeY: 0.008,
+      sizeZ: m.canopyBaseHalfW * 1.12,
+    },
+    oledBezel: {
+      x: -0.27,
+      y: dashBaseY + 0.116,
+      z: 0.09,
+      depthX: 0.018,
+      heightY: 0.115,
+      widthZ: 0.42,
+      rotationZ: -0.1,
+      // Exact 3.66:1 aspect match to 1024x280 canvas texture (0.404 / 0.1104 = 3.659:1)
+      displayWidth: 0.404,
+      displayHeight: 0.1104,
+      trimWidth: 0.408,
+    },
+    yokePosition: {
+      x: -0.09,
+      y: dashBaseY + 0.068,
+      z: 0.165,
+    },
+  };
+}
