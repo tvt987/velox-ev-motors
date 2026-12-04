@@ -28,6 +28,9 @@ export default defineConfig({
           if (normalized.includes('/src/data/')) {
             return 'catalog';
           }
+          if (normalized.includes('/src/components/Icons')) {
+            return 'icons';
+          }
           if (normalized.includes('/node_modules/qrcode/')) {
             return 'qrcode';
           }

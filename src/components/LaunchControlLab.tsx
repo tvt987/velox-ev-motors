@@ -8,6 +8,7 @@ import type {
   LaunchTelemetrySample,
   SurfaceCondition,
 } from '../types/velox';
+import { clampFrameDelta, shouldRunRafLoop } from '../utils/studioMotion';
 import { IconBolt, IconGauge, IconVolumeOff, IconVolumeOn } from './Icons';
 
 interface LaunchControlLabProps {
@@ -29,9 +30,13 @@ export function LaunchControlLab({
   const [hasCompleted, setHasCompleted] = useState(false);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
 
+  const sectionRef = useRef<HTMLElement | null>(null);
   const synthRef = useRef<EvHarmonicSynth | null>(null);
   const rafRef = useRef<number>(0);
-  const runStartMsRef = useRef<number>(0);
+  const lastFrameMsRef = useRef<number>(0);
+  const elapsedSecRef = useRef<number>(0);
+  const isVisibleRef = useRef<boolean>(true);
+  const isRunningRef = useRef<boolean>(false);
 
   const runResult = useMemo(
     () =>
@@ -66,6 +71,9 @@ export function LaunchControlLab({
   // Reset run cleanly if vehicle spec / mode / surface changes while idle
   useEffect(() => {
     window.cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    isRunningRef.current = false;
+    elapsedSecRef.current = 0;
     synthRef.current?.stop();
     setIsRunning(false);
     setHasCompleted(false);
@@ -74,12 +82,15 @@ export function LaunchControlLab({
 
   const stopRun = useCallback(() => {
     window.cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    isRunningRef.current = false;
     synthRef.current?.stop();
     setIsRunning(false);
   }, []);
 
   const handleReset = useCallback(() => {
     stopRun();
+    elapsedSecRef.current = 0;
     setHasCompleted(false);
     setPlaybackTimeSec(0);
   }, [stopRun]);
@@ -145,22 +156,36 @@ export function LaunchControlLab({
     return samples[samples.length - 1];
   }, [runResult.samples, isRunning, hasCompleted, playbackTimeSec]);
 
-  const handleLaunch = useCallback(() => {
-    window.cancelAnimationFrame(rafRef.current);
-    setHasCompleted(false);
-    setPlaybackTimeSec(0);
-    setIsRunning(true);
-
-    // Start Web Audio EV Harmonic Whine safely inside user gesture handler
-    if (!audioMuted) {
-      synthRef.current?.start();
+  const scheduleStep = useCallback(() => {
+    if (!isRunningRef.current) return;
+    if (!shouldRunRafLoop({ isVisible: isVisibleRef.current, isDocumentHidden: document.hidden })) {
+      if (rafRef.current !== 0) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      return;
     }
+    if (rafRef.current !== 0) return;
 
-    runStartMsRef.current = performance.now();
+    lastFrameMsRef.current = performance.now();
 
     const step = (nowMs: number) => {
-      const elapsedSec = (nowMs - runStartMsRef.current) / 1000;
+      rafRef.current = 0;
+      if (
+        !isRunningRef.current ||
+        !shouldRunRafLoop({ isVisible: isVisibleRef.current, isDocumentHidden: document.hidden })
+      ) {
+        return;
+      }
+
+      const dtSec = clampFrameDelta(nowMs, lastFrameMsRef.current, 0.05);
+      lastFrameMsRef.current = nowMs;
+      const elapsedSec = elapsedSecRef.current + dtSec;
+      elapsedSecRef.current = elapsedSec;
+
       if (elapsedSec >= totalDurationSec) {
+        elapsedSecRef.current = totalDurationSec;
+        isRunningRef.current = false;
         setPlaybackTimeSec(totalDurationSec);
         setIsRunning(false);
         setHasCompleted(true);
@@ -185,7 +210,51 @@ export function LaunchControlLab({
     };
 
     rafRef.current = window.requestAnimationFrame(step);
-  }, [audioMuted, runResult.samples, totalDurationSec]);
+  }, [runResult.samples, totalDurationSec]);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    const io =
+      el && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisibleRef.current = entries[0]?.isIntersecting ?? true;
+              scheduleStep();
+            },
+            { threshold: 0.05 },
+          )
+        : null;
+    if (el && io) {
+      io.observe(el);
+    }
+
+    const onVisibilityChange = () => {
+      scheduleStep();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      io?.disconnect();
+    };
+  }, [scheduleStep]);
+
+  const handleLaunch = useCallback(() => {
+    window.cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    elapsedSecRef.current = 0;
+    isRunningRef.current = true;
+    setHasCompleted(false);
+    setPlaybackTimeSec(0);
+    setIsRunning(true);
+
+    // Start Web Audio EV Harmonic Whine safely inside user gesture handler
+    if (!audioMuted) {
+      synthRef.current?.start();
+    }
+
+    scheduleStep();
+  }, [audioMuted, scheduleStep]);
 
   const driveModes: Array<{ id: DriveMode; label: string }> = [
     { id: 'eco', label: t.launch.modeEco },
@@ -248,6 +317,7 @@ export function LaunchControlLab({
 
   return (
     <section
+      ref={sectionRef}
       id="launch-control"
       className="scroll-mt-16 border-b border-[var(--border)] bg-[var(--bg-subtle)] py-14 sm:py-16 lg:py-20"
     >

@@ -91,6 +91,7 @@ import type {
   TradeInInput,
 } from './types/velox';
 import { triggerTextDownload } from './utils/fileExport';
+import { resolveStudioShortcutAction } from './utils/studioMotion';
 
 const STORAGE_KEYS = {
   lang: 'velox:lang',
@@ -215,6 +216,14 @@ export function App() {
   }));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [driveModeActive, setDriveModeActive] = useState(false);
+  const [stageViewCommand, setStageViewCommand] = useState<{ seq: number; index: number }>({
+    seq: 0,
+    index: 0,
+  });
+  const [toggleOrbitSeq, setToggleOrbitSeq] = useState(0);
+  const [resetCameraSeq, setResetCameraSeq] = useState(0);
 
   const t = TRANSLATIONS[lang];
 
@@ -280,6 +289,37 @@ export function App() {
     const timer = window.setTimeout(() => setToast(null), 3200);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  // VIP Pro Studio Keyboard Shortcuts (1-4 views, Space play/pause orbit, R reset camera, L EN/VI, ? legend)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = resolveStudioShortcutAction(event, {
+        viewCount: 4,
+        allowSpace: !driveModeActive,
+        shortcutsOpen,
+      });
+      if (!action) return;
+
+      if (action.type === 'toggle-play') {
+        event.preventDefault();
+        setToggleOrbitSeq((prev) => prev + 1);
+      } else if (action.type === 'select-view') {
+        setStageViewCommand((prev) => ({ seq: prev.seq + 1, index: action.index }));
+      } else if (action.type === 'reset-view') {
+        setResetCameraSeq((prev) => prev + 1);
+      } else if (action.type === 'toggle-lang') {
+        setLang((prev) => (prev === 'en' ? 'vi' : 'en'));
+      } else if (action.type === 'toggle-shortcuts') {
+        event.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      } else if (action.type === 'close-shortcuts') {
+        setShortcutsOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [driveModeActive, shortcutsOpen]);
 
   // Deterministic live engineering, route, trade-in & finance calculations
   const spec = useMemo(() => computeBuildSpec(config), [config]);
@@ -631,6 +671,23 @@ export function App() {
               </button>
             </div>
 
+            {/* Keyboard Shortcuts Legend Pill Toggle */}
+            <button
+              type="button"
+              data-testid="btn-shortcuts-toggle"
+              aria-expanded={shortcutsOpen}
+              aria-label={lang === 'vi' ? 'Phím tắt studio (?)' : 'Studio keyboard shortcuts (?)'}
+              title={lang === 'vi' ? 'Phím tắt (?)' : 'Shortcuts (?)'}
+              onClick={() => setShortcutsOpen((prev) => !prev)}
+              className={`hidden h-8 w-8 items-center justify-center rounded-lg border font-mono-tech text-xs font-bold transition-colors sm:inline-flex cursor-pointer ${
+                shortcutsOpen
+                  ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]'
+              }`}
+            >
+              ?
+            </button>
+
             {/* Dark / Light Theme Switch */}
             <button
               type="button"
@@ -752,8 +809,13 @@ export function App() {
           onExportMd={handleExportMd}
           onExportJson={handleExportQuoteJson}
           onBookBuild={scrollToShowroom}
+          stageViewCommand={stageViewCommand}
+          toggleOrbitSeq={toggleOrbitSeq}
+          resetCameraSeq={resetCameraSeq}
+          onDriveModeActiveChange={setDriveModeActive}
         />
 
+        <div className="cv-auto">
         <Suspense
           fallback={
             <section className="border-b border-[var(--border)] bg-[var(--bg-subtle)] py-16 text-center font-mono-tech text-xs text-[var(--muted)]">
@@ -845,6 +907,7 @@ export function App() {
             onNotify={notify}
           />
         </Suspense>
+        </div>
       </main>
 
       {/* Footer */}
@@ -913,6 +976,61 @@ export function App() {
             }}
           />
         </Suspense>
+      )}
+
+      {/* VIP Pro Studio Keyboard Shortcut Legend Pill */}
+      {shortcutsOpen && (
+        <div
+          role="dialog"
+          aria-label={lang === 'vi' ? 'Phím tắt Studio' : 'Studio Keyboard Shortcuts'}
+          data-testid="studio-shortcut-legend"
+          className="no-print fixed right-4 bottom-16 z-50 w-[min(320px,calc(100vw-2rem))] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)]/95 p-3.5 shadow-2xl backdrop-blur-md"
+        >
+          <div className="mb-2 flex items-center justify-between border-b border-[var(--border)] pb-1.5">
+            <span className="font-mono-tech text-[10px] font-bold tracking-[0.16em] text-[var(--lime)] uppercase">
+              {lang === 'vi' ? 'PHÍM TẮT STUDIO' : 'STUDIO SHORTCUTS'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(false)}
+              className="rounded px-1.5 py-0.5 font-mono-tech text-[10px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              ESC
+            </button>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 font-mono-tech text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--muted)]">{lang === 'vi' ? 'Góc nhìn' : 'Views'}</dt>
+              <dd className="rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink)]">
+                1-4
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--muted)]">{lang === 'vi' ? 'Xoay 3D' : 'Orbit'}</dt>
+              <dd className="rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink)]">
+                Space
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--muted)]">{lang === 'vi' ? 'Đặt lại cam' : 'Reset Cam'}</dt>
+              <dd className="rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink)]">
+                R
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[var(--muted)]">{lang === 'vi' ? 'Ngôn ngữ' : 'Language'}</dt>
+              <dd className="rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink)]">
+                L
+              </dd>
+            </div>
+            <div className="col-span-2 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-1.5">
+              <dt className="text-[var(--muted)]">{lang === 'vi' ? 'Ẩn/Hiện bảng phím tắt' : 'Toggle shortcuts'}</dt>
+              <dd className="rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink)]">
+                ?
+              </dd>
+            </div>
+          </dl>
+        </div>
       )}
 
       {/* Toast Notification */}

@@ -22,6 +22,7 @@
   --stage-bg-top: #101520;
   --stage-bg-bottom: #080a0e;
   --grid-line: rgba(148, 163, 184, 0.08);
+  --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: dark;
 }
 
@@ -56,6 +57,7 @@
 html {
   scroll-behavior: smooth;
   overflow-x: clip;
+  overscroll-behavior: contain;
   background-color: var(--bg);
   color: var(--ink);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -65,10 +67,22 @@ body {
   margin: 0;
   min-height: 100vh;
   overflow-x: clip;
+  overscroll-behavior: contain;
   background-color: var(--bg);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+[role="tab"],
+a {
+  transition-timing-function: var(--ease-studio);
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 640px;
 }
 
 .font-display {
@@ -188,5 +202,19 @@ input[type="range"].velox-slider-cobalt::-moz-range-thumb {
 
   .print-only {
     display: block !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

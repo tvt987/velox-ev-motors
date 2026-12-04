@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import {
+  clampFrameDelta,
+  createFpsTelemetrySampler,
+  frameDamping,
+  shouldRunRafLoop,
+  subscribeReducedMotion,
+  type FpsTelemetrySample,
+} from '../utils/studioMotion';
 import {
   createInitialDriveState,
   DRIVE_GHOST_RIVALS,
@@ -44,13 +52,16 @@ import type {
   LightingEnv,
   ThemeMode,
 } from '../types/velox';
-import { EvStudioBlueprint } from './EvStudioBlueprint';
 import {
   CABIN_AMBIENT_PRESETS,
   CockpitOsDeck,
   DriveHudOverlay,
   type PedalState,
 } from './VeloxStageOverlays';
+
+const EvStudioBlueprint = lazy(() =>
+  import('./EvStudioBlueprint').then((m) => ({ default: m.EvStudioBlueprint })),
+);
 
 export interface VeloxStage3DProps {
   spec: ComputedBuildSpec;
@@ -70,11 +81,13 @@ export interface VeloxStage3DProps {
   lightingEnv: LightingEnv;
   driveModeActive: boolean;
   hotspotsEnabled: boolean;
+  resetSignal?: number;
   onHotspotAction?: (id: HotspotId) => void;
   onChangeDriveMode?: (mode: DriveMode) => void;
   onToggleHeadlights?: () => void;
   onToggleDoors?: () => void;
   onCaptureReady?: (captureFn: (() => HTMLCanvasElement | null) | null) => void;
+  onFpsTelemetry?: (sample: FpsTelemetrySample) => void;
 }
 
 interface OrbitState {
@@ -2054,11 +2067,13 @@ export function VeloxStage3D({
   lightingEnv,
   driveModeActive,
   hotspotsEnabled,
+  resetSignal = 0,
   onHotspotAction,
   onChangeDriveMode,
   onToggleHeadlights,
   onToggleDoors,
   onCaptureReady,
+  onFpsTelemetry,
 }: VeloxStage3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -2112,8 +2127,10 @@ export function VeloxStage3D({
   const cabinAmbientRef = useRef<CabinAmbientId>(cabinAmbient);
   const audioEnabledRef = useRef(audioEnabled);
   const isVisibleRef = useRef(true);
+  const reducedMotionRef = useRef(false);
   const onCaptureReadyRef = useRef(onCaptureReady);
   const onHotspotActionRef = useRef(onHotspotAction);
+  const onFpsTelemetryRef = useRef(onFpsTelemetry);
 
   const driveStateRef = useRef<DrivePhysicsState>(createInitialDriveState('taycan-turbo-gt'));
   const raceAutoThrottleRef = useRef(false);
@@ -2169,6 +2186,16 @@ export function VeloxStage3D({
   useEffect(() => {
     onHotspotActionRef.current = onHotspotAction;
   }, [onHotspotAction]);
+
+  useEffect(() => {
+    onFpsTelemetryRef.current = onFpsTelemetry;
+  }, [onFpsTelemetry]);
+
+  useEffect(() => {
+    return subscribeReducedMotion((reduced) => {
+      reducedMotionRef.current = reduced;
+    });
+  }, []);
 
   useEffect(() => {
     autoRotateRef.current = autoRotate;
@@ -2436,6 +2463,21 @@ export function VeloxStage3D({
     setDriveTelemetry(fresh);
     syncVisualPedals();
   }, [syncVisualPedals]);
+
+  useEffect(() => {
+    if (resetSignal <= 0) return;
+    if (driveModeActiveRef.current) {
+      handleResetDrive();
+      return;
+    }
+    const preset = CAMERA_PRESETS.hero;
+    orbitRef.current.targetYaw = preset.yaw;
+    orbitRef.current.targetPitch = preset.pitch;
+    orbitRef.current.targetRadius = preset.radius;
+    orbitRef.current.targetLookX = preset.lookAt[0];
+    orbitRef.current.targetLookY = preset.lookAt[1];
+    orbitRef.current.targetLookZ = preset.lookAt[2];
+  }, [resetSignal, handleResetDrive]);
 
   const handleToggleDriveCamera = useCallback(() => {
     setDriveCameraMode((prev) => (prev === 'chase' ? 'cockpit' : 'chase'));
@@ -2741,11 +2783,21 @@ export function VeloxStage3D({
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
+    const fpsSampler = createFpsTelemetrySampler(500);
+    let rafId = 0;
+    let isDisposed = false;
+    let elapsed = 0;
+    let lastTimestamp = performance.now();
+    let lastHudSyncMs = 0;
+
+    let scheduleOrPause = () => {};
+
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
         isVisibleRef.current = entries[0]?.isIntersecting ?? true;
+        scheduleOrPause();
       },
-      { threshold: 0.02 },
+      { threshold: 0.05 },
     );
     intersectionObserver.observe(container);
 
@@ -2830,10 +2882,6 @@ export function VeloxStage3D({
     dom.addEventListener('pointerup', onPointerUp);
     dom.addEventListener('pointercancel', onPointerUp);
 
-    let rafId = 0;
-    let elapsed = 0;
-    let lastTimestamp = performance.now();
-    let lastHudSyncMs = 0;
     let currentCamX = 6.2;
     let currentCamY = 2.05;
     let currentCamZ = 0;
@@ -2845,12 +2893,22 @@ export function VeloxStage3D({
     const moltenRotorColor = new THREE.Color(0xff9e2c);
 
     const animate = (nowMs: number) => {
-      rafId = window.requestAnimationFrame(animate);
-      const wallDtSec = Math.min(0.32, Math.max(0.001, (nowMs - lastTimestamp) / 1000));
-      const dtSec = Math.min(0.05, wallDtSec);
+      rafId = 0;
+      if (isDisposed || !shouldRunRafLoop({ isVisible: isVisibleRef.current, isDocumentHidden: document.hidden })) {
+        fpsSampler.reset();
+        onFpsTelemetryRef.current?.({ fps: 0, frameMs: 0, paused: true });
+        return;
+      }
+
+      const dtSec = clampFrameDelta(nowMs, lastTimestamp, 0.05);
+      const wallDtSec = dtSec;
       lastTimestamp = nowMs;
-      if (!isVisibleRef.current) return;
-      elapsed += wallDtSec * 1.5;
+      const sample = fpsSampler.record(nowMs);
+      if (sample) {
+        onFpsTelemetryRef.current?.(sample);
+      }
+      const reducedMotion = reducedMotionRef.current;
+      elapsed += dtSec * (reducedMotion ? 0.45 : 1.5);
 
       const isDrive = driveModeActiveRef.current;
       const dyn = dynamicRefs.current;
@@ -2917,7 +2975,7 @@ export function VeloxStage3D({
         const vibY = Math.sin(elapsed * 46) * hiSpeedVib;
         const vibZ = Math.cos(elapsed * 39) * hiSpeedVib * 0.7;
 
-        const camSmooth = 1 - Math.exp(-9.5 * wallDtSec);
+        const camSmooth = frameDamping(9.5, dtSec);
         if (isCockpitPov) {
           const baseDashY = dyn?.dashBaseY ?? 0.873;
           const eyeY = (dyn?.canopyPeakY ?? 1.29) - 0.1;
@@ -2977,12 +3035,17 @@ export function VeloxStage3D({
         carContainer.position.set(0, 0, 0);
 
         const o = orbitRef.current;
-        if (autoRotateRef.current && !o.dragging && cameraPresetRef.current !== 'cockpit') {
+        if (
+          autoRotateRef.current &&
+          !reducedMotion &&
+          !o.dragging &&
+          cameraPresetRef.current !== 'cockpit'
+        ) {
           o.targetYaw += 0.145 * dtSec;
         }
 
         const camLambda = cameraPresetRef.current === 'cockpit' ? 11.5 : 7.5;
-        const camAlpha = 1 - Math.exp(-camLambda * wallDtSec);
+        const camAlpha = frameDamping(camLambda, dtSec);
         if (isCockpitPov && dyn) {
           const targetX = 0.34;
           const targetY = Math.min(dyn.canopyPeakY - 0.11, dyn.dashBaseY + 0.29);
@@ -3021,7 +3084,7 @@ export function VeloxStage3D({
 
       // C) LIVE CAR MECHANICS (Suspension, Wheel Steer, Molten Brake Rotors, Air-Brake, Doors, Lights, X-Ray)
       if (dyn) {
-        const mechAlpha = 1 - Math.exp(-9.0 * wallDtSec);
+        const mechAlpha = frameDamping(9.0, dtSec);
         const speedKmh = isDrive ? driveState.speedKmh : rollingSpeedRef.current;
         const wtOn = !isDrive && windTunnelRef.current;
         const effectiveAeroSpeed = wtOn ? Math.max(135, speedKmh) : speedKmh;
@@ -3050,7 +3113,7 @@ export function VeloxStage3D({
           dyn.wheelSpinners.forEach((w) => {
             w.rotation.z += omegaStep;
           });
-        } else if (!isDrive && autoRotateRef.current) {
+        } else if (!isDrive && autoRotateRef.current && !reducedMotion) {
           dyn.wheelSpinners.forEach((w) => {
             w.rotation.z += 0.72 * dtSec;
           });
@@ -3172,7 +3235,7 @@ export function VeloxStage3D({
         // 7) Interactive 3D Wind-Tunnel Aerodynamic Streamlines (Showroom Mode)
         dyn.windTunnelGroup.visible = wtOn;
         if (wtOn) {
-          const flowStep = (effectiveAeroSpeed / 120) * 0.54 * dtSec;
+          const flowStep = (effectiveAeroSpeed / 120) * (reducedMotion ? 0.14 : 0.54) * dtSec;
           const posAttr = dyn.airflowParticlesGeo.getAttribute('position') as THREE.BufferAttribute;
 
           for (let i = 0; i < dyn.airflowParticleMeta.length; i += 1) {
@@ -3229,12 +3292,44 @@ export function VeloxStage3D({
           el.style.pointerEvents = 'none';
         }
       }
+
+      if (!isDisposed && shouldRunRafLoop({ isVisible: isVisibleRef.current, isDocumentHidden: document.hidden })) {
+        rafId = window.requestAnimationFrame(animate);
+      }
     };
-    rafId = window.requestAnimationFrame(animate);
+
+    scheduleOrPause = () => {
+      if (isDisposed) return;
+      if (shouldRunRafLoop({ isVisible: isVisibleRef.current, isDocumentHidden: document.hidden })) {
+        if (rafId === 0) {
+          lastTimestamp = performance.now();
+          fpsSampler.reset();
+          rafId = window.requestAnimationFrame(animate);
+        }
+      } else {
+        if (rafId !== 0) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        fpsSampler.reset();
+        onFpsTelemetryRef.current?.({ fps: 0, frameMs: 0, paused: true });
+      }
+    };
+
+    const onVisibilityChange = () => {
+      scheduleOrPause();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    scheduleOrPause();
 
     return () => {
+      isDisposed = true;
       onCaptureReadyRef.current?.(null);
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       dom.removeEventListener('webglcontextlost', onContextLost);
@@ -3482,7 +3577,11 @@ export function VeloxStage3D({
   }, [driveModeActive, lightingEnv, theme]);
 
   if (webglFailed) {
-    return <EvStudioBlueprint spec={spec} mode="side" theme={theme} lang={lang} />;
+    return (
+      <Suspense fallback={null}>
+        <EvStudioBlueprint spec={spec} mode="side" theme={theme} lang={lang} />
+      </Suspense>
+    );
   }
 
   const showCockpitOs =

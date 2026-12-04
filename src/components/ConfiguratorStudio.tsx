@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TranslationDict } from '../data/i18n';
 import {
   AERO_PACKAGE_LIST,
@@ -24,8 +24,11 @@ import type {
   StageViewMode,
   ThemeMode,
 } from '../types/velox';
-import { EvStudioBlueprint } from './EvStudioBlueprint';
+import { formatFpsTelemetry, type FpsTelemetrySample } from '../utils/studioMotion';
 
+const EvStudioBlueprint = lazy(() =>
+  import('./EvStudioBlueprint').then((m) => ({ default: m.EvStudioBlueprint })),
+);
 const VeloxStage3D = lazy(() => import('./VeloxStage3D'));
 import {
   IconAeroWind,
@@ -71,6 +74,10 @@ interface ConfiguratorStudioProps {
   onExportMd: () => void;
   onExportJson: () => void;
   onBookBuild: () => void;
+  stageViewCommand?: { seq: number; index: number };
+  toggleOrbitSeq?: number;
+  resetCameraSeq?: number;
+  onDriveModeActiveChange?: (active: boolean) => void;
 }
 
 export function ConfiguratorStudio({
@@ -92,9 +99,18 @@ export function ConfiguratorStudio({
   onExportMd,
   onExportJson,
   onBookBuild,
+  stageViewCommand,
+  toggleOrbitSeq = 0,
+  resetCameraSeq = 0,
+  onDriveModeActiveChange,
 }: ConfiguratorStudioProps) {
   const [viewMode, setViewMode] = useState<StageViewMode>('3d');
   const [driveModeActive, setDriveModeActive] = useState(false);
+  const [fpsTelemetry, setFpsTelemetry] = useState<FpsTelemetrySample>({
+    fps: 60,
+    frameMs: 16.7,
+    paused: false,
+  });
   const [hotspotsEnabled, setHotspotsEnabled] = useState(true);
   const [shareCopied, setShareCopied] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
@@ -202,6 +218,41 @@ export function ConfiguratorStudio({
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    onDriveModeActiveChange?.(driveModeActive);
+  }, [driveModeActive, onDriveModeActiveChange]);
+
+  useEffect(() => {
+    if (!stageViewCommand || stageViewCommand.seq <= 0) return;
+    if (stageViewCommand.index === 0) {
+      setViewMode('3d');
+      setDriveModeActive(false);
+    } else if (stageViewCommand.index === 1) {
+      setViewMode('side');
+      setDriveModeActive(false);
+    } else if (stageViewCommand.index === 2) {
+      setViewMode('chassis');
+      setDriveModeActive(false);
+    } else if (stageViewCommand.index === 3) {
+      handleToggleDriveMode();
+    }
+  }, [stageViewCommand, handleToggleDriveMode]);
+
+  useEffect(() => {
+    if (toggleOrbitSeq <= 0) return;
+    setAutoRotate((prev) => !prev);
+  }, [toggleOrbitSeq]);
+
+  useEffect(() => {
+    if (resetCameraSeq <= 0) return;
+    if (!driveModeActive) {
+      setViewMode('3d');
+      setCameraPreset('hero');
+      setXrayMode(false);
+      setOpenDoors(false);
+    }
+  }, [resetCameraSeq, driveModeActive]);
 
   const handleHotspotAction = useCallback((id: HotspotId) => {
     setAutoRotate(false);
@@ -409,8 +460,23 @@ export function ConfiguratorStudio({
                   </div>
                 </div>
 
-                {/* Prominent 1-Click TEST DRIVE 3D CTA Pill + Stage View Mode Switcher */}
+                {/* Prominent 1-Click TEST DRIVE 3D CTA Pill + Live FPS Telemetry + Stage View Mode Switcher */}
                 <div className="flex flex-wrap items-center gap-2">
+                  {viewMode === '3d' && (
+                    <span
+                      data-testid="stage-fps-pill"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]/90 px-2.5 py-1 font-mono-tech text-[10px] font-semibold tracking-wider text-[var(--ink-secondary)]"
+                      title={lang === 'vi' ? 'Nhịp khung hình 3D trực tiếp' : 'Live 3D frame telemetry'}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          fpsTelemetry.paused ? 'bg-[var(--muted)]' : 'bg-[var(--lime)]'
+                        }`}
+                      />
+                      <span>{formatFpsTelemetry(fpsTelemetry)}</span>
+                    </span>
+                  )}
+
                   <button
                     type="button"
                     data-testid="btn-toggle-drive-mode"
@@ -495,20 +561,30 @@ export function ConfiguratorStudio({
                       lightingEnv={lightingEnv}
                       driveModeActive={driveModeActive}
                       hotspotsEnabled={hotspotsEnabled}
+                      resetSignal={resetCameraSeq}
                       onHotspotAction={handleHotspotAction}
                       onChangeDriveMode={onChangeDriveMode}
                       onToggleHeadlights={() => setHeadlightsOn((prev) => !prev)}
                       onToggleDoors={() => setOpenDoors((prev) => !prev)}
                       onCaptureReady={handleCaptureReady}
+                      onFpsTelemetry={setFpsTelemetry}
                     />
                   </Suspense>
                 ) : (
-                  <EvStudioBlueprint
-                    spec={spec}
-                    mode={viewMode}
-                    theme={theme}
-                    lang={lang}
-                  />
+                  <Suspense
+                    fallback={
+                      <div className="flex h-full w-full items-center justify-center font-mono-tech text-xs text-[var(--muted)]">
+                        LOADING TECHNICAL BLUEPRINT...
+                      </div>
+                    }
+                  >
+                    <EvStudioBlueprint
+                      spec={spec}
+                      mode={viewMode}
+                      theme={theme}
+                      lang={lang}
+                    />
+                  </Suspense>
                 )}
 
                 {/* Top-left Coordinate & Spec Watermark (Showroom only) */}
