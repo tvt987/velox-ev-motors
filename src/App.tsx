@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfiguratorStudio } from './components/ConfiguratorStudio';
 import type { VeloxStageInspectorContext } from './components/VeloxStage3D';
 import type { WorkbenchDeepActionCommand } from './components/WorkbenchDeep';
@@ -136,14 +136,28 @@ export function App() {
   const t = TRANSLATIONS[lang];
 
   const activateWorkbench = useCallback(() => {
-    setWorkbenchActivated(true);
+    startTransition(() => setWorkbenchActivated(true));
   }, []);
 
+  // Wave 14 Anti-Lag: idle prefetch AFTER T=0 paint + post-scroll settle mount via startTransition
   useEffect(() => {
-    if (workbenchActivated) return;
+    if (workbenchActivated || IS_TEST_ENV) return;
+    let settleTimer = 0;
+    const mountSmooth = () => {
+      startTransition(() => setWorkbenchActivated(true));
+    };
+
+    const prefetchTimer = window.setTimeout(() => {
+      const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+      const run = () => { void import('./components/WorkbenchDeep').catch(() => {}); };
+      if (ric) ric(run, { timeout: 2400 });
+      else run();
+    }, 1800);
+
     const onScroll = () => {
-      if (window.scrollY > 16) {
-        setWorkbenchActivated(true);
+      if (window.scrollY > 24) {
+        if (settleTimer) window.clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(mountSmooth, 150);
       }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -153,7 +167,8 @@ export function App() {
       io = new IntersectionObserver(
         (entries) => {
           if (entries[0]?.isIntersecting) {
-            setWorkbenchActivated(true);
+            if (settleTimer) window.clearTimeout(settleTimer);
+            settleTimer = window.setTimeout(mountSmooth, 120);
           }
         },
         { rootMargin: '60px' },
@@ -162,6 +177,8 @@ export function App() {
     }
 
     return () => {
+      window.clearTimeout(prefetchTimer);
+      if (settleTimer) window.clearTimeout(settleTimer);
       window.removeEventListener('scroll', onScroll);
       io?.disconnect();
     };
