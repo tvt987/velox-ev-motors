@@ -157,7 +157,7 @@ export function App() {
     const onScroll = () => {
       if (window.scrollY > 24) {
         if (settleTimer) window.clearTimeout(settleTimer);
-        settleTimer = window.setTimeout(mountSmooth, 150);
+        settleTimer = window.setTimeout(mountSmooth, 280);
       }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -168,7 +168,7 @@ export function App() {
         (entries) => {
           if (entries[0]?.isIntersecting) {
             if (settleTimer) window.clearTimeout(settleTimer);
-            settleTimer = window.setTimeout(mountSmooth, 120);
+            settleTimer = window.setTimeout(mountSmooth, 260);
           }
         },
         { rootMargin: '60px' },
