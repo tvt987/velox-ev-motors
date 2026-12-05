@@ -53,6 +53,21 @@ public sealed record AutoLoanSummaryResponse(
     long TotalPayableVnd,
     double EffectiveAprPct);
 
+public sealed record AmortizationInstallmentResponse(
+    int Month,
+    long OpeningBalanceVnd,
+    long PaymentVnd,
+    long InterestVnd,
+    long PrincipalPaidVnd,
+    long EndingBalanceVnd);
+
+public sealed record AutoLoanAmortizationResponse(
+    AutoLoanSummaryResponse Summary,
+    IReadOnlyList<AmortizationInstallmentResponse> Schedule,
+    long TotalPrincipalPaidVnd,
+    long TotalInterestActualVnd,
+    long FinalMonthResidualVnd);
+
 public sealed record ConfigurationQuoteResponse(
     string BuildCode,
     string ModelId,

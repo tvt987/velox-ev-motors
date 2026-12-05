@@ -10,6 +10,7 @@ import type {
 } from '../types/velox';
 
 const GRAVITY_MS2 = 9.80665;
+const FOUR_HUNDRED_M = 400.0;
 const QUARTER_MILE_M = 402.336;
 const DRIVETRAIN_EFF = 0.925;
 const INVERTER_DISCHARGE_EFF = 0.905;
@@ -194,6 +195,8 @@ export function simulateLaunchControlRun(
 
   let zeroTo100Sec = 0;
   let zeroTo200Sec = 0;
+  let zeroTo400mSec = 0;
+  let trap400mKmh = 0;
   let quarterMileSec = 0;
   let quarterMileTrapKmh = 0;
   let peakAccelerationG = 0;
@@ -303,6 +306,12 @@ export function simulateLaunchControlRun(
       zeroTo200Sec = Number((t + frac * dt).toFixed(2));
     }
 
+    if (zeroTo400mSec === 0 && dist >= FOUR_HUNDRED_M) {
+      const frac = (FOUR_HUNDRED_M - prevDist) / Math.max(0.0001, dist - prevDist);
+      zeroTo400mSec = Number((t + frac * dt).toFixed(2));
+      trap400mKmh = Number((prevKmh + frac * (nextKmh - prevKmh)).toFixed(1));
+    }
+
     if (quarterMileSec === 0 && dist >= QUARTER_MILE_M) {
       const frac = (QUARTER_MILE_M - prevDist) / Math.max(0.0001, dist - prevDist);
       quarterMileSec = Number((t + frac * dt).toFixed(2));
@@ -320,6 +329,8 @@ export function simulateLaunchControlRun(
     surface: input.surface,
     zeroTo100Sec: zeroTo100Sec || Number(maxTimeSec.toFixed(2)),
     zeroTo200Sec: zeroTo200Sec || Number(maxTimeSec.toFixed(2)),
+    zeroTo400mSec: zeroTo400mSec || Number(maxTimeSec.toFixed(2)),
+    trap400mKmh: trap400mKmh || Number((v * 3.6).toFixed(1)),
     quarterMileSec: quarterMileSec || Number(maxTimeSec.toFixed(2)),
     quarterMileTrapKmh: quarterMileTrapKmh || Number((v * 3.6).toFixed(1)),
     peakAccelerationG: Number(peakAccelerationG.toFixed(2)),

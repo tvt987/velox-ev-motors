@@ -15,6 +15,8 @@ import {
   WHEEL_STYLE_OPTIONS,
 } from '../data/veloxCatalog';
 import type {
+  AmortizationInstallment,
+  AutoLoanAmortizationResult,
   AutoLoanInput,
   AutoLoanResult,
   BuildConfig,
@@ -426,6 +428,74 @@ export function computeAutoLoan(input: AutoLoanInput): AutoLoanResult {
     totalInterestVnd,
     totalPayableVnd,
     effectiveAprPct: aprPct,
+  };
+}
+
+/**
+ * Full month-by-month integer VND loan amortization schedule with exact final-month
+ * residual reconciliation (`finalMonthResidualVnd === 0`, `sum(principalPaid) === principalVnd`).
+ */
+export function computeAutoLoanAmortization(input: AutoLoanInput): AutoLoanAmortizationResult {
+  const summary = computeAutoLoan(input);
+  const termMonths = Math.max(6, Math.round(input.termMonths));
+  const monthlyRate = summary.effectiveAprPct / 100 / 12;
+
+  if (summary.principalVnd === 0) {
+    return {
+      summary,
+      schedule: [],
+      totalPrincipalPaidVnd: 0,
+      totalInterestActualVnd: 0,
+      finalMonthResidualVnd: 0,
+    };
+  }
+
+  const schedule: AmortizationInstallment[] = [];
+  let balance = summary.principalVnd;
+  let totalPrincipalPaidVnd = 0;
+  let totalInterestActualVnd = 0;
+
+  for (let month = 1; month <= termMonths; month += 1) {
+    const openingBalanceVnd = balance;
+    const interestVnd = monthlyRate === 0 ? 0 : Math.round(openingBalanceVnd * monthlyRate);
+
+    let principalPaidVnd: number;
+    let paymentVnd: number;
+    let endingBalanceVnd: number;
+
+    if (month < termMonths) {
+      principalPaidVnd = Math.min(
+        openingBalanceVnd,
+        Math.max(0, summary.monthlyPaymentVnd - interestVnd),
+      );
+      paymentVnd = principalPaidVnd + interestVnd;
+      endingBalanceVnd = openingBalanceVnd - principalPaidVnd;
+    } else {
+      principalPaidVnd = openingBalanceVnd;
+      paymentVnd = principalPaidVnd + interestVnd;
+      endingBalanceVnd = 0;
+    }
+
+    balance = endingBalanceVnd;
+    totalPrincipalPaidVnd += principalPaidVnd;
+    totalInterestActualVnd += interestVnd;
+
+    schedule.push({
+      month,
+      openingBalanceVnd,
+      paymentVnd,
+      interestVnd,
+      principalPaidVnd,
+      endingBalanceVnd,
+    });
+  }
+
+  return {
+    summary,
+    schedule,
+    totalPrincipalPaidVnd,
+    totalInterestActualVnd,
+    finalMonthResidualVnd: balance,
   };
 }
 

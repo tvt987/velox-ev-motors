@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import {
   DRIVE_GHOST_RIVAL_LIST,
   DRIVE_GHOST_RIVALS,
@@ -47,12 +47,176 @@ export interface PedalState {
   boost: boolean;
 }
 
+/**
+ * Direct DOM refs for 60 FPS Drive Mode HUD updates (Rule 9: zero React setState inside rAF).
+ */
+export interface DriveHudDomRefs {
+  speedEl: RefObject<HTMLSpanElement | null>;
+  zeroTo100El: RefObject<HTMLElement | null>;
+  gCircleEl: RefObject<SVGCircleElement | null>;
+  gTextEl: RefObject<HTMLSpanElement | null>;
+  powerModeEl: RefObject<HTMLSpanElement | null>;
+  powerValEl: RefObject<HTMLSpanElement | null>;
+  powerBarEl: RefObject<HTMLDivElement | null>;
+  discTempEl: RefObject<HTMLSpanElement | null>;
+  wingBadgeEl: RefObject<HTMLSpanElement | null>;
+  arLongGEl: RefObject<HTMLSpanElement | null>;
+  arPowerEl: RefObject<HTMLSpanElement | null>;
+  deltaReadoutEl: RefObject<HTMLSpanElement | null>;
+  raceDistEl: RefObject<HTMLSpanElement | null>;
+  ghostProgressEl: RefObject<HTMLDivElement | null>;
+  playerProgressEl: RefObject<HTMLDivElement | null>;
+  boostFillEl: RefObject<HTMLSpanElement | null>;
+}
+
+export function syncDriveHudDomRefs(
+  refs: DriveHudDomRefs,
+  telemetry: DrivePhysicsState,
+  rivalShortName: string,
+  isCockpit: boolean,
+): void {
+  const roundedSpeed = String(Math.round(telemetry.speedKmh));
+  if (refs.speedEl.current && refs.speedEl.current.textContent !== roundedSpeed) {
+    refs.speedEl.current.textContent = roundedSpeed;
+    if (!isCockpit) {
+      refs.speedEl.current.className = `text-2xl font-bold tracking-tight sm:text-3xl ${
+        telemetry.speedKmh > 240
+          ? 'text-lime-300'
+          : telemetry.speedKmh > 120
+            ? 'text-cyan-300'
+            : 'text-white'
+      }`;
+    }
+  }
+
+  if (refs.zeroTo100El.current) {
+    const zText = telemetry.zeroTo100Sec !== null ? `${telemetry.zeroTo100Sec.toFixed(2)}s` : '--';
+    if (refs.zeroTo100El.current.textContent !== zText) {
+      refs.zeroTo100El.current.textContent = zText;
+    }
+  }
+
+  if (refs.gCircleEl.current) {
+    const gDotX = Math.max(-18, Math.min(18, -telemetry.lateralG * 13));
+    const gDotY = Math.max(-18, Math.min(18, -telemetry.longitudinalG * 13));
+    refs.gCircleEl.current.setAttribute('cx', gDotX.toFixed(1));
+    refs.gCircleEl.current.setAttribute('cy', gDotY.toFixed(1));
+    refs.gCircleEl.current.setAttribute('fill', telemetry.brakeLightsOn ? '#fb7185' : '#a3e635');
+  }
+
+  if (refs.gTextEl.current) {
+    const gTot = `${Math.hypot(telemetry.longitudinalG, telemetry.lateralG).toFixed(2)}G`;
+    if (refs.gTextEl.current.textContent !== gTot) {
+      refs.gTextEl.current.textContent = gTot;
+    }
+  }
+
+  const isRegen = telemetry.powerKw < -5;
+  if (refs.powerModeEl.current) {
+    const modeLabel = isRegen ? 'REGEN' : '800V OUT';
+    if (refs.powerModeEl.current.textContent !== modeLabel) {
+      refs.powerModeEl.current.textContent = modeLabel;
+      refs.powerModeEl.current.className = isRegen ? 'font-bold text-emerald-400' : 'text-slate-400';
+    }
+  }
+
+  const powerStr = `${telemetry.powerKw >= 0 ? `+${telemetry.powerKw}` : telemetry.powerKw} kW`;
+  if (refs.powerValEl.current && refs.powerValEl.current.textContent !== powerStr) {
+    refs.powerValEl.current.textContent = powerStr;
+    refs.powerValEl.current.className = isRegen ? 'font-bold text-emerald-300' : 'font-bold text-cyan-300';
+  }
+
+  if (refs.powerBarEl.current) {
+    const powerPct = Math.min(100, Math.abs(telemetry.powerKw) / 9.5);
+    refs.powerBarEl.current.style.width = `${Math.max(4, powerPct).toFixed(1)}%`;
+    refs.powerBarEl.current.className = `h-full ${
+      isRegen ? 'bg-emerald-400' : telemetry.boostActive ? 'bg-lime-400' : 'bg-cyan-400'
+    }`;
+  }
+
+  if (refs.discTempEl.current) {
+    const discTxt = `DISC ${telemetry.brakeTempC}°C`;
+    if (refs.discTempEl.current.textContent !== discTxt) {
+      refs.discTempEl.current.textContent = discTxt;
+      refs.discTempEl.current.className =
+        telemetry.brakeHeat > 0.35 ? 'font-bold text-orange-400' : 'text-slate-400';
+    }
+  }
+
+  if (refs.wingBadgeEl.current) {
+    const wingTxt = telemetry.airBrakeActive
+      ? 'AIR-BRAKE +28°'
+      : `WING ${Math.round(telemetry.wingAngleDeg)}°`;
+    if (refs.wingBadgeEl.current.textContent !== wingTxt) {
+      refs.wingBadgeEl.current.textContent = wingTxt;
+      refs.wingBadgeEl.current.className = telemetry.airBrakeActive
+        ? 'rounded bg-rose-500/25 px-1 font-bold text-rose-300'
+        : 'text-slate-400';
+    }
+  }
+
+  if (refs.arLongGEl.current) {
+    const arG = `${telemetry.longitudinalG >= 0 ? '+' : ''}${telemetry.longitudinalG.toFixed(2)}G LONG`;
+    if (refs.arLongGEl.current.textContent !== arG) {
+      refs.arLongGEl.current.textContent = arG;
+    }
+  }
+
+  if (refs.arPowerEl.current && refs.arPowerEl.current.textContent !== powerStr) {
+    refs.arPowerEl.current.textContent = powerStr;
+  }
+
+  if (refs.deltaReadoutEl.current && telemetry.racePhase !== 'free') {
+    const deltaTxt = isCockpit
+      ? telemetry.raceDeltaM >= 0
+        ? `+${telemetry.raceDeltaM.toFixed(1)}m vs ${rivalShortName}`
+        : `${telemetry.raceDeltaM.toFixed(1)}m vs ${rivalShortName}`
+      : telemetry.raceDeltaM >= 0
+        ? `+${telemetry.raceDeltaM.toFixed(1)}m AHEAD`
+        : `${telemetry.raceDeltaM.toFixed(1)}m BEHIND`;
+    if (refs.deltaReadoutEl.current.textContent !== deltaTxt) {
+      refs.deltaReadoutEl.current.textContent = deltaTxt;
+      refs.deltaReadoutEl.current.className = isCockpit
+        ? telemetry.raceDeltaM >= 0
+          ? 'font-bold text-emerald-300'
+          : 'font-bold text-rose-300'
+        : `rounded px-2 py-0.5 font-bold ${
+            telemetry.raceDeltaM >= 0
+              ? 'bg-emerald-500/20 text-emerald-300'
+              : 'bg-rose-500/20 text-rose-300'
+          }`;
+    }
+  }
+
+  if (refs.raceDistEl.current) {
+    const distTxt = `${Math.min(400, Math.round(telemetry.racePlayerDistanceM))}m / 400m`;
+    if (refs.raceDistEl.current.textContent !== distTxt) {
+      refs.raceDistEl.current.textContent = distTxt;
+    }
+  }
+
+  if (refs.ghostProgressEl.current) {
+    const ghostPct = Math.min(100, (telemetry.raceGhostDistanceM / telemetry.raceDistanceTargetM) * 100);
+    refs.ghostProgressEl.current.style.width = `${ghostPct.toFixed(1)}%`;
+  }
+
+  if (refs.playerProgressEl.current) {
+    const playerPct = Math.min(100, (telemetry.racePlayerDistanceM / telemetry.raceDistanceTargetM) * 100);
+    refs.playerProgressEl.current.style.width = `${playerPct.toFixed(1)}%`;
+  }
+
+  if (refs.boostFillEl.current) {
+    refs.boostFillEl.current.style.height = `${Math.round(telemetry.boostCharge * 100)}%`;
+  }
+}
+
 interface DriveHudOverlayProps {
   telemetry: DrivePhysicsState;
   lang: Language;
   driveCameraMode: DriveCameraMode;
   audioEnabled: boolean;
   activeKeys: PedalState;
+  domRefs?: DriveHudDomRefs;
   onSelectRival: (rivalId: DriveGhostRivalId) => void;
   onStartRace: () => void;
   onResetDrive: () => void;
@@ -67,6 +231,7 @@ export function DriveHudOverlay({
   driveCameraMode,
   audioEnabled,
   activeKeys,
+  domRefs,
   onSelectRival,
   onStartRace,
   onResetDrive,
@@ -115,9 +280,9 @@ export function DriveHudOverlay({
     >
       {/* Top Bar: Rival Selector + 0-400m Race Trigger + Camera/Audio Controls */}
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-700/70 bg-[#050914]/85 p-1.5 shadow-xl backdrop-blur-md">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#050914]/94 p-1.5 shadow-xl">
           <div
-            className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5"
+            className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/95 p-0.5"
             role="group"
             aria-label="Ghost rival selector"
           >
@@ -157,7 +322,7 @@ export function DriveHudOverlay({
             data-testid="btn-drive-reset"
             onClick={onResetDrive}
             title={lang === 'vi' ? 'Đặt lại đường chạy' : 'Reset track run'}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900/90 px-2 py-1 font-mono-tech text-[10px] font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900/95 px-2 py-1 font-mono-tech text-[10px] font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white cursor-pointer"
           >
             <IconReset className="h-3 w-3" />
             <span className="hidden sm:inline">{lang === 'vi' ? 'Đặt lại' : 'Reset'}</span>
@@ -171,10 +336,10 @@ export function DriveHudOverlay({
             data-testid="btn-drive-camera"
             aria-pressed={isCockpit}
             onClick={onToggleCameraMode}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono-tech text-[10px] font-bold tracking-wider uppercase backdrop-blur-md transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono-tech text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
               isCockpit
-                ? 'border-lime-400/80 bg-lime-500/20 text-lime-200 shadow-[0_0_14px_rgba(132,204,22,0.3)]'
-                : 'border-slate-700/80 bg-[#050914]/85 text-slate-200 hover:border-cyan-400/70'
+                ? 'border-lime-400/80 bg-[#0d1c0c]/94 text-lime-200 shadow-[0_0_14px_rgba(132,204,22,0.3)]'
+                : 'border-slate-700/80 bg-[#050914]/94 text-slate-200 hover:border-cyan-400/70'
             }`}
           >
             <IconCockpitView className="h-3.5 w-3.5" />
@@ -194,10 +359,10 @@ export function DriveHudOverlay({
             data-testid="btn-drive-audio"
             aria-pressed={audioEnabled}
             onClick={onToggleAudio}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-mono-tech text-[10px] font-bold tracking-wider uppercase backdrop-blur-md transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-mono-tech text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
               audioEnabled
-                ? 'border-cyan-400/80 bg-cyan-500/20 text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.28)]'
-                : 'border-slate-700/80 bg-[#050914]/85 text-slate-300 hover:border-slate-500'
+                ? 'border-cyan-400/80 bg-[#061826]/94 text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.28)]'
+                : 'border-slate-700/80 bg-[#050914]/94 text-slate-300 hover:border-slate-500'
             }`}
           >
             {audioEnabled ? (
@@ -210,13 +375,12 @@ export function DriveHudOverlay({
         </div>
       </div>
 
-      {/* Upper-Center Stage: Countdown / Live Ghost Race Split / Windshield AR Projection (NEVER overlaps car roof!) */}
+      {/* Upper-Center Stage: Countdown / Live Ghost Race Split / Windshield AR Projection */}
       <div className="flex flex-1 flex-col items-center justify-start gap-1.5 pt-1.5">
-        {/* 3-2-1 LAUNCH Countdown */}
         {telemetry.racePhase === 'countdown' && (
           <div
             data-testid="drive-race-countdown"
-            className="mt-4 flex flex-col items-center rounded-2xl border border-cyan-400/60 bg-[#040916]/85 px-6 py-3 shadow-[0_0_32px_rgba(34,211,238,0.35)] backdrop-blur-md"
+            className="mt-4 flex flex-col items-center rounded-2xl border border-cyan-400/60 bg-[#040916]/95 px-6 py-3 shadow-[0_0_32px_rgba(34,211,238,0.35)]"
           >
             <span className="font-mono-tech text-[10px] font-semibold tracking-[0.2em] text-cyan-300 uppercase">
               0–400M DRAG VS {rival.shortName}
@@ -232,17 +396,17 @@ export function DriveHudOverlay({
           </div>
         )}
 
-        {/* Active Ghost Race Live Delta & 400m Track Strip (Chase Cam: sleek top-docked telemetry ribbon) */}
         {!isCockpit && (telemetry.racePhase === 'racing' || telemetry.racePhase === 'finished') && (
           <div
             data-testid="drive-ghost-delta-bar"
-            className="w-full max-w-md rounded-xl border border-cyan-400/45 bg-[#040916]/82 px-3 py-1.5 shadow-lg backdrop-blur-md"
+            className="w-full max-w-md rounded-xl border border-cyan-400/45 bg-[#040916]/94 px-3 py-1.5 shadow-lg"
           >
             <div className="flex items-center justify-between gap-2 font-mono-tech text-[11px]">
               <span className="font-semibold text-slate-300">
                 VS <span className="text-cyan-300">{rival.shortName}</span>
               </span>
               <span
+                ref={domRefs?.deltaReadoutEl}
                 data-testid="drive-delta-readout"
                 className={`rounded px-2 py-0.5 font-bold ${
                   telemetry.raceDeltaM >= 0
@@ -254,19 +418,20 @@ export function DriveHudOverlay({
                   ? `+${telemetry.raceDeltaM.toFixed(1)}m AHEAD`
                   : `${telemetry.raceDeltaM.toFixed(1)}m BEHIND`}
               </span>
-              <span className="text-slate-300">
+              <span ref={domRefs?.raceDistEl} className="text-slate-300">
                 {Math.min(400, Math.round(telemetry.racePlayerDistanceM))}m / 400m
               </span>
             </div>
 
-            {/* Dual 400m progress rail */}
             <div className="relative mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
-                className="absolute inset-y-0 left-0 bg-cyan-400/50 transition-all duration-75"
+                ref={domRefs?.ghostProgressEl}
+                className="absolute inset-y-0 left-0 bg-cyan-400/50"
                 style={{ width: `${ghostProgressPct}%` }}
               />
               <div
-                className="absolute inset-y-0 left-0 bg-lime-400/90 transition-all duration-75"
+                ref={domRefs?.playerProgressEl}
+                className="absolute inset-y-0 left-0 bg-lime-400/90"
                 style={{ width: `${playerProgressPct}%` }}
               />
             </div>
@@ -293,9 +458,9 @@ export function DriveHudOverlay({
                         : '400M PHOTO FINISH'}
                   </span>
                   <div className="text-[10px] text-slate-300">
-                    VELOX {telemetry.racePlayerFinishSec ? `${telemetry.racePlayerFinishSec.toFixed(2)}s` : 'DNF'} •{' '}
+                    VELOX {telemetry.racePlayerFinishSec ? `${telemetry.racePlayerFinishSec.toFixed(2)}s` : 'DNF'} ·{' '}
                     GHOST {telemetry.raceGhostFinishSec ? `${telemetry.raceGhostFinishSec.toFixed(2)}s` : '--'}
-                    {telemetry.zeroTo100Sec !== null && ` • 0–100 ${telemetry.zeroTo100Sec.toFixed(2)}s`}
+                    {telemetry.zeroTo100Sec !== null && ` · 0–100 ${telemetry.zeroTo100Sec.toFixed(2)}s`}
                   </div>
                 </div>
                 <button
@@ -310,11 +475,10 @@ export function DriveHudOverlay({
           </div>
         )}
 
-        {/* Windshield AR Projection HUD (Exclusive to Cockpit POV Driving — cleanly aligned left-of-console!) */}
         {isCockpit && telemetry.racePhase !== 'countdown' && (
           <div
             data-testid="windshield-ar-hud"
-            className="mt-2 mr-auto ml-2 flex items-center gap-3.5 rounded-xl border border-cyan-400/40 bg-[#030b18]/55 px-4 py-2 shadow-[0_0_24px_rgba(34,211,238,0.18)] backdrop-blur-[3px] sm:ml-6"
+            className="mt-2 mr-auto ml-2 flex items-center gap-3.5 rounded-xl border border-cyan-400/40 bg-[#030b18]/88 px-4 py-2 shadow-[0_0_24px_rgba(34,211,238,0.18)] sm:ml-6"
           >
             <div className="h-9 w-1 rounded-full bg-gradient-to-b from-transparent via-cyan-400/90 to-transparent" />
             <div className="text-center font-mono-tech">
@@ -323,8 +487,9 @@ export function DriveHudOverlay({
               </div>
               <div className="flex items-baseline justify-center gap-1.5">
                 <span
+                  ref={domRefs?.speedEl}
                   data-testid="drive-speed-readout"
-                  className="text-3xl font-bold tracking-tight text-white drop-shadow-[0_0_14px_rgba(34,211,238,0.65)]"
+                  className="text-3xl font-bold tracking-tight text-white"
                 >
                   {Math.round(telemetry.speedKmh)}
                 </span>
@@ -332,12 +497,16 @@ export function DriveHudOverlay({
               </div>
             </div>
             <div className="flex flex-col font-mono-tech text-[10px] text-cyan-100">
-              <span>{telemetry.longitudinalG >= 0 ? '+' : ''}{telemetry.longitudinalG.toFixed(2)}G LONG</span>
-              <span>
+              <span ref={domRefs?.arLongGEl}>
+                {telemetry.longitudinalG >= 0 ? '+' : ''}
+                {telemetry.longitudinalG.toFixed(2)}G LONG
+              </span>
+              <span ref={domRefs?.arPowerEl}>
                 {telemetry.powerKw >= 0 ? `+${telemetry.powerKw}` : telemetry.powerKw} kW
               </span>
               {telemetry.racePhase !== 'free' && (
                 <span
+                  ref={domRefs?.deltaReadoutEl}
                   data-testid="drive-delta-readout"
                   className={telemetry.raceDeltaM >= 0 ? 'font-bold text-emerald-300' : 'font-bold text-rose-300'}
                 >
@@ -356,18 +525,17 @@ export function DriveHudOverlay({
       </div>
 
       {/* Bottom Row: On-Screen Steer Paddles + Gran Turismo Telemetry Pod + Pedals */}
-      <div className="flex items-end justify-between gap-2">
-        {/* Left: Touch/Mouse Steering Paddles */}
+      <div className="flex items-end justify-between gap-2 pb-10">
         <div className="pointer-events-auto flex items-center gap-1.5">
           <button
             type="button"
             data-testid="pedal-steer-left"
             aria-label="Steer Left"
             {...bindPedal('left')}
-            className={`flex h-11 w-11 flex-col items-center justify-center rounded-xl border font-mono-tech text-[9px] font-bold transition-all select-none cursor-pointer sm:h-12 sm:w-12 ${
+            className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl border font-mono-tech text-[9px] font-bold transition-colors select-none cursor-pointer sm:h-11 sm:w-11 ${
               activeKeys.left
                 ? 'border-cyan-400 bg-cyan-500/35 text-white shadow-[0_0_16px_rgba(34,211,238,0.45)]'
-                : 'border-slate-700/80 bg-[#050914]/85 text-slate-200 hover:border-cyan-400/60'
+                : 'border-slate-700/80 bg-[#050914]/94 text-slate-200 hover:border-cyan-400/60'
             }`}
           >
             <IconChevronLeft className="h-4 w-4" />
@@ -378,10 +546,10 @@ export function DriveHudOverlay({
             data-testid="pedal-steer-right"
             aria-label="Steer Right"
             {...bindPedal('right')}
-            className={`flex h-11 w-11 flex-col items-center justify-center rounded-xl border font-mono-tech text-[9px] font-bold transition-all select-none cursor-pointer sm:h-12 sm:w-12 ${
+            className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl border font-mono-tech text-[9px] font-bold transition-colors select-none cursor-pointer sm:h-11 sm:w-11 ${
               activeKeys.right
                 ? 'border-cyan-400 bg-cyan-500/35 text-white shadow-[0_0_16px_rgba(34,211,238,0.45)]'
-                : 'border-slate-700/80 bg-[#050914]/85 text-slate-200 hover:border-cyan-400/60'
+                : 'border-slate-700/80 bg-[#050914]/94 text-slate-200 hover:border-cyan-400/60'
             }`}
           >
             <IconChevronRight className="h-4 w-4" />
@@ -389,32 +557,31 @@ export function DriveHudOverlay({
           </button>
         </div>
 
-        {/* Center: Minimalist Gran Turismo Digital Speedometer + Power/Regen Bar + G-Force Ball */}
         {!isCockpit && (
-          <div className="flex items-center gap-2.5 rounded-xl border border-slate-700/75 bg-[#040812]/88 px-3 py-2 shadow-2xl backdrop-blur-md sm:gap-3.5 sm:px-4">
-            {/* Live 2D G-Force Ball */}
+          <div className="flex items-center gap-2.5 rounded-xl border border-slate-700/80 bg-[#040812]/94 px-3 py-1.5 shadow-2xl sm:gap-3.5 sm:px-4">
             <div className="hidden flex-col items-center sm:flex">
-              <svg viewBox="-22 -22 44 44" className="h-11 w-11" aria-label="G-Force telemetry meter">
+              <svg viewBox="-22 -22 44 44" className="h-10 w-10" aria-label="G-Force telemetry meter">
                 <circle cx="0" cy="0" r="20" fill="none" stroke="rgba(148,163,184,0.22)" strokeWidth="1" />
                 <circle cx="0" cy="0" r="12" fill="none" stroke="rgba(148,163,184,0.2)" strokeWidth="0.8" />
                 <line x1="-20" y1="0" x2="20" y2="0" stroke="rgba(148,163,184,0.2)" strokeWidth="0.8" />
                 <line x1="0" y1="-20" x2="0" y2="20" stroke="rgba(148,163,184,0.2)" strokeWidth="0.8" />
                 <circle
+                  ref={domRefs?.gCircleEl}
                   cx={gDotX}
                   cy={gDotY}
                   r="3.8"
                   fill={telemetry.brakeLightsOn ? '#fb7185' : '#a3e635'}
                 />
               </svg>
-              <span className="font-mono-tech text-[9px] text-slate-400">
+              <span ref={domRefs?.gTextEl} className="font-mono-tech text-[9px] text-slate-400">
                 {Math.hypot(telemetry.longitudinalG, telemetry.lateralG).toFixed(2)}G
               </span>
             </div>
 
-            {/* Digital Speedometer + Live 0-100 Timer */}
             <div className="min-w-[82px] text-center font-mono-tech">
               <div className="flex items-baseline justify-center gap-1">
                 <span
+                  ref={domRefs?.speedEl}
                   data-testid="drive-speed-readout"
                   className={`text-2xl font-bold tracking-tight sm:text-3xl ${
                     telemetry.speedKmh > 240
@@ -431,26 +598,32 @@ export function DriveHudOverlay({
               <div className="flex items-center justify-center gap-1.5 text-[9px] text-slate-400">
                 <span>
                   0–100:{' '}
-                  <strong className="text-slate-200">
+                  <strong ref={domRefs?.zeroTo100El} className="text-slate-200">
                     {telemetry.zeroTo100Sec !== null ? `${telemetry.zeroTo100Sec.toFixed(2)}s` : '--'}
                   </strong>
                 </span>
               </div>
             </div>
 
-            {/* Power / Regen Bar + Rotor Thermal & Air-Brake */}
             <div className="hidden w-32 flex-col gap-1 font-mono-tech sm:flex md:w-40">
               <div className="flex items-center justify-between text-[9px]">
-                <span className={isRegen ? 'font-bold text-emerald-400' : 'text-slate-400'}>
+                <span
+                  ref={domRefs?.powerModeEl}
+                  className={isRegen ? 'font-bold text-emerald-400' : 'text-slate-400'}
+                >
                   {isRegen ? 'REGEN' : '800V OUT'}
                 </span>
-                <span className={isRegen ? 'font-bold text-emerald-300' : 'font-bold text-cyan-300'}>
+                <span
+                  ref={domRefs?.powerValEl}
+                  className={isRegen ? 'font-bold text-emerald-300' : 'font-bold text-cyan-300'}
+                >
                   {telemetry.powerKw >= 0 ? `+${telemetry.powerKw}` : telemetry.powerKw} kW
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
-                  className={`h-full transition-all duration-75 ${
+                  ref={domRefs?.powerBarEl}
+                  className={`h-full ${
                     isRegen
                       ? 'bg-emerald-400'
                       : telemetry.boostActive
@@ -462,6 +635,7 @@ export function DriveHudOverlay({
               </div>
               <div className="flex items-center justify-between text-[9px]">
                 <span
+                  ref={domRefs?.discTempEl}
                   className={
                     telemetry.brakeHeat > 0.35
                       ? 'font-bold text-orange-400'
@@ -470,30 +644,32 @@ export function DriveHudOverlay({
                 >
                   DISC {telemetry.brakeTempC}°C
                 </span>
-                {telemetry.airBrakeActive ? (
-                  <span className="rounded bg-rose-500/25 px-1 font-bold text-rose-300">
-                    AIR-BRAKE +28°
-                  </span>
-                ) : (
-                  <span className="text-slate-400">
-                    WING {Math.round(telemetry.wingAngleDeg)}°
-                  </span>
-                )}
+                <span
+                  ref={domRefs?.wingBadgeEl}
+                  className={
+                    telemetry.airBrakeActive
+                      ? 'rounded bg-rose-500/25 px-1 font-bold text-rose-300'
+                      : 'text-slate-400'
+                  }
+                >
+                  {telemetry.airBrakeActive
+                    ? 'AIR-BRAKE +28°'
+                    : `WING ${Math.round(telemetry.wingAngleDeg)}°`}
+                </span>
               </div>
             </div>
           </div>
         )}
 
-        {/* Right: Touch/Mouse Brake, 800V Boost, and Primary Accelerator Pedals */}
         <div className="pointer-events-auto flex items-center gap-1.5">
           <button
             type="button"
             data-testid="pedal-brake"
             {...bindPedal('brake')}
-            className={`flex h-11 flex-col items-center justify-center rounded-xl border px-2.5 font-mono-tech text-[9px] font-bold uppercase transition-all select-none cursor-pointer sm:h-12 sm:px-3 ${
+            className={`flex h-10 flex-col items-center justify-center rounded-xl border px-2.5 font-mono-tech text-[9px] font-bold uppercase transition-colors select-none cursor-pointer sm:h-11 sm:px-3 ${
               activeKeys.brake
                 ? 'border-rose-400 bg-rose-500/40 text-white shadow-[0_0_16px_rgba(244,63,94,0.5)]'
-                : 'border-rose-500/50 bg-[#14060b]/85 text-rose-200 hover:border-rose-400'
+                : 'border-rose-500/50 bg-[#14060b]/94 text-rose-200 hover:border-rose-400'
             }`}
           >
             <span>{lang === 'vi' ? 'Phanh' : 'Brake'}</span>
@@ -504,13 +680,14 @@ export function DriveHudOverlay({
             type="button"
             data-testid="pedal-boost"
             {...bindPedal('boost')}
-            className={`relative flex h-11 flex-col items-center justify-center overflow-hidden rounded-xl border px-2.5 font-mono-tech text-[9px] font-bold uppercase transition-all select-none cursor-pointer sm:h-12 sm:px-3 ${
+            className={`relative flex h-10 flex-col items-center justify-center overflow-hidden rounded-xl border px-2.5 font-mono-tech text-[9px] font-bold uppercase transition-colors select-none cursor-pointer sm:h-11 sm:px-3 ${
               activeKeys.boost && telemetry.boostCharge > 0.05
                 ? 'border-lime-300 bg-lime-500/35 text-white shadow-[0_0_18px_rgba(132,204,22,0.55)]'
-                : 'border-cyan-500/50 bg-[#05101b]/85 text-cyan-200 hover:border-cyan-400'
+                : 'border-cyan-500/50 bg-[#05101b]/94 text-cyan-200 hover:border-cyan-400'
             }`}
           >
             <span
+              ref={domRefs?.boostFillEl}
               className="pointer-events-none absolute inset-x-0 bottom-0 bg-cyan-400/20"
               style={{ height: `${Math.round(telemetry.boostCharge * 100)}%` }}
             />
@@ -522,10 +699,10 @@ export function DriveHudOverlay({
             type="button"
             data-testid="pedal-gas"
             {...bindPedal('throttle')}
-            className={`flex h-11 flex-col items-center justify-center rounded-xl border px-3.5 font-mono-tech text-[10px] font-bold uppercase transition-all select-none cursor-pointer sm:h-12 sm:px-4 ${
+            className={`flex h-10 flex-col items-center justify-center rounded-xl border px-3.5 font-mono-tech text-[10px] font-bold uppercase transition-colors select-none cursor-pointer sm:h-11 sm:px-4 ${
               activeKeys.throttle
                 ? 'border-lime-300 bg-lime-500 text-slate-950 shadow-[0_0_20px_rgba(132,204,22,0.65)]'
-                : 'border-lime-400/75 bg-lime-500/20 text-lime-200 hover:bg-lime-500/35'
+                : 'border-lime-400/75 bg-[#0e1c0c]/94 text-lime-200 hover:bg-lime-500/35'
             }`}
           >
             <span>{lang === 'vi' ? 'Đạp Ga' : 'Gas'}</span>
@@ -572,11 +749,10 @@ export function CockpitOsDeck({
   return (
     <div
       data-testid="velox-os-console"
-      className={`pointer-events-auto absolute z-30 w-[244px] rounded-xl border border-slate-700/80 bg-[#050914]/90 p-2.5 shadow-2xl backdrop-blur-md sm:w-[264px] ${
-        isDriveMode ? 'top-14 right-2.5 sm:right-3.5' : 'right-2.5 bottom-2.5 sm:right-3.5 sm:bottom-3.5'
+      className={`pointer-events-auto absolute z-30 w-[244px] rounded-xl border border-slate-700/85 bg-[#050914]/95 p-2.5 shadow-2xl sm:w-[264px] ${
+        isDriveMode ? 'top-14 right-2.5 sm:right-3.5' : 'right-2.5 bottom-14 sm:right-3.5'
       }`}
     >
-      {/* Header Bar */}
       <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5">
         <div className="flex items-center gap-1.5">
           <span
@@ -592,7 +768,6 @@ export function CockpitOsDeck({
         </span>
       </div>
 
-      {/* Cabin Ambient LED Color Selector */}
       <div className="mb-2">
         <div className="mb-1 font-mono-tech text-[9px] font-semibold tracking-wider text-slate-400 uppercase">
           {lang === 'vi' ? 'Đèn Viền Nội Thất LED' : 'Cabin Ambient LED'}
@@ -608,10 +783,10 @@ export function CockpitOsDeck({
                 aria-label={lang === 'vi' ? preset.labelVi : preset.labelEn}
                 aria-pressed={active}
                 onClick={() => onSelectAmbient(preset.id)}
-                className={`flex flex-col items-center gap-1 rounded-md border px-1 py-1.5 transition-all cursor-pointer ${
+                className={`flex flex-col items-center gap-1 rounded-md border px-1 py-1.5 transition-colors cursor-pointer ${
                   active
-                    ? 'border-white/80 bg-slate-800/90'
-                    : 'border-slate-800 bg-slate-900/70 hover:border-slate-600'
+                    ? 'border-white/80 bg-slate-800/95'
+                    : 'border-slate-800 bg-slate-900/80 hover:border-slate-600'
                 }`}
               >
                 <span
@@ -630,8 +805,7 @@ export function CockpitOsDeck({
         </div>
       </div>
 
-      {/* Drive Mode Selector */}
-      <div className="mb-2 grid grid-cols-3 gap-1 rounded-md border border-slate-800 bg-slate-950/80 p-0.5">
+      <div className="mb-2 grid grid-cols-3 gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5">
         {(['eco', 'sport', 'track'] as const).map((m) => {
           const active = driveMode === m;
           return (
@@ -655,7 +829,6 @@ export function CockpitOsDeck({
         })}
       </div>
 
-      {/* Live Hardware Switches: Beams, Doors, Synth Audio */}
       <div className="grid grid-cols-3 gap-1.5">
         <button
           type="button"
@@ -665,7 +838,7 @@ export function CockpitOsDeck({
           className={`flex flex-col items-center gap-0.5 rounded-md border py-1.5 font-mono-tech text-[8px] font-bold uppercase transition-colors cursor-pointer ${
             headlightsOn
               ? 'border-cyan-400/75 bg-cyan-500/20 text-cyan-200'
-              : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+              : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200'
           }`}
         >
           <IconHeadlight className="h-3.5 w-3.5" />
@@ -680,7 +853,7 @@ export function CockpitOsDeck({
           className={`flex flex-col items-center gap-0.5 rounded-md border py-1.5 font-mono-tech text-[8px] font-bold uppercase transition-colors cursor-pointer ${
             openDoors
               ? 'border-lime-400/75 bg-lime-500/20 text-lime-200'
-              : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+              : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200'
           }`}
         >
           <IconGullwingDoor className="h-3.5 w-3.5" />
@@ -695,7 +868,7 @@ export function CockpitOsDeck({
           className={`flex flex-col items-center gap-0.5 rounded-md border py-1.5 font-mono-tech text-[8px] font-bold uppercase transition-colors cursor-pointer ${
             audioEnabled
               ? 'border-emerald-400/75 bg-emerald-500/20 text-emerald-200'
-              : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+              : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200'
           }`}
         >
           {audioEnabled ? (

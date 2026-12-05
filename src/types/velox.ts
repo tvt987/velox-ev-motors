@@ -391,6 +391,23 @@ export interface AutoLoanResult {
   effectiveAprPct: number;
 }
 
+export interface AmortizationInstallment {
+  month: number;
+  openingBalanceVnd: number;
+  paymentVnd: number;
+  interestVnd: number;
+  principalPaidVnd: number;
+  endingBalanceVnd: number;
+}
+
+export interface AutoLoanAmortizationResult {
+  summary: AutoLoanResult;
+  schedule: AmortizationInstallment[];
+  totalPrincipalPaidVnd: number;
+  totalInterestActualVnd: number;
+  finalMonthResidualVnd: number;
+}
+
 export interface ShowroomLocation {
   id: ShowroomId;
   cityEn: string;
@@ -466,6 +483,8 @@ export interface LaunchRunResult {
   surface: SurfaceCondition;
   zeroTo100Sec: number;
   zeroTo200Sec: number;
+  zeroTo400mSec: number;
+  trap400mKmh: number;
   quarterMileSec: number;
   quarterMileTrapKmh: number;
   peakAccelerationG: number;

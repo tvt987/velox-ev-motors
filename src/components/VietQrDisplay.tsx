@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { VIETQR_ACCOUNT } from '../data/veloxCatalog';
-import { buildLiveVietQrImageUrl, buildVietQrPayload } from '../engines/vietQr';
+import { buildVietQrPayload } from '../engines/vietQr';
 import { QrSvg } from './QrSvg';
 
 interface VietQrDisplayProps {
@@ -19,41 +19,30 @@ export function VietQrDisplay({
   sizePx = 152,
   liveLabel,
   offlineLabel,
-  defaultMode = 'live',
+  defaultMode = 'offline',
   showModeToggle = true,
 }: VietQrDisplayProps) {
   const [mode, setMode] = useState<'live' | 'offline'>(defaultMode);
-  const [liveError, setLiveError] = useState(false);
-
   const emvPayload = buildVietQrPayload(amountVnd, memo);
-  const liveImageUrl = buildLiveVietQrImageUrl(amountVnd, memo, 'qr_only');
-  const useOffline = mode === 'offline' || liveError;
+  const useOffline = mode === 'offline';
 
   return (
     <div className="flex flex-col items-center gap-2">
       <div
-        className="flex items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-white p-1.5"
-        style={{ width: sizePx + 12, height: sizePx + 12 }}
+        className="flex flex-col items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-white p-1.5"
+        style={{ width: sizePx + 12, minHeight: sizePx + 12 }}
       >
-        {useOffline ? (
-          <QrSvg
-            value={emvPayload}
-            sizePx={sizePx}
-            label={`${VIETQR_ACCOUNT.bankName} EMVCo VietQR ${VIETQR_ACCOUNT.accountNumber}`}
-          />
-        ) : (
-          <img
-            src={liveImageUrl}
-            alt={`${VIETQR_ACCOUNT.bankName} Live VietQR ${VIETQR_ACCOUNT.accountNumber}`}
-            width={sizePx}
-            height={sizePx}
-            loading="eager"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setLiveError(true)}
-            className="h-full w-full object-contain"
-          />
+        {!useOffline && (
+          <div className="mb-1 flex w-full items-center justify-between rounded bg-slate-900 px-1.5 py-0.5 font-mono-tech text-[8px] font-bold tracking-wider text-white">
+            <span>NAPAS 247</span>
+            <span>{VIETQR_ACCOUNT.bankName}</span>
+          </div>
         )}
+        <QrSvg
+          value={emvPayload}
+          sizePx={useOffline ? sizePx : Math.max(96, sizePx - 18)}
+          label={`${VIETQR_ACCOUNT.bankName} EMVCo VietQR ${VIETQR_ACCOUNT.accountNumber}`}
+        />
       </div>
 
       {showModeToggle && (
@@ -66,10 +55,7 @@ export function VietQrDisplay({
             type="button"
             data-testid="vietqr-mode-live"
             aria-pressed={!useOffline}
-            onClick={() => {
-              setLiveError(false);
-              setMode('live');
-            }}
+            onClick={() => setMode('live')}
             className={`rounded px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
               !useOffline
                 ? 'bg-[var(--cobalt)] text-white'
@@ -83,7 +69,7 @@ export function VietQrDisplay({
             data-testid="vietqr-mode-offline"
             aria-pressed={useOffline}
             onClick={() => setMode('offline')}
-            className={`rounded px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
+          className={`rounded px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
               useOffline
                 ? 'bg-[var(--lime-soft)] text-[var(--lime)]'
                 : 'text-[var(--muted)] hover:text-[var(--ink)]'

@@ -307,6 +307,76 @@ public sealed class VehiclePricingEngine
             EffectiveAprPct: aprPct);
     }
 
+    public AutoLoanAmortizationResponse ComputeAutoLoanAmortization(
+        long grossVehiclePriceVnd,
+        AutoLoanOptionsRequest input)
+    {
+        var summary = ComputeAutoLoan(grossVehiclePriceVnd, input);
+        var termMonths = Math.Clamp(input.TermMonths, 6, 120);
+        var monthlyRate = summary.EffectiveAprPct / 100.0 / 12.0;
+
+        if (summary.PrincipalVnd == 0)
+        {
+            return new AutoLoanAmortizationResponse(
+                Summary: summary,
+                Schedule: [],
+                TotalPrincipalPaidVnd: 0L,
+                TotalInterestActualVnd: 0L,
+                FinalMonthResidualVnd: 0L);
+        }
+
+        var schedule = new List<AmortizationInstallmentResponse>(termMonths);
+        var balance = summary.PrincipalVnd;
+        var totalPrincipalPaidVnd = 0L;
+        var totalInterestActualVnd = 0L;
+
+        for (var month = 1; month <= termMonths; month++)
+        {
+            var openingBalanceVnd = balance;
+            var interestVnd = monthlyRate == 0.0
+                ? 0L
+                : (long)Math.Round(openingBalanceVnd * monthlyRate, MidpointRounding.AwayFromZero);
+
+            long principalPaidVnd;
+            long paymentVnd;
+            long endingBalanceVnd;
+
+            if (month < termMonths)
+            {
+                principalPaidVnd = Math.Min(
+                    openingBalanceVnd,
+                    Math.Max(0L, summary.MonthlyPaymentVnd - interestVnd));
+                paymentVnd = principalPaidVnd + interestVnd;
+                endingBalanceVnd = openingBalanceVnd - principalPaidVnd;
+            }
+            else
+            {
+                principalPaidVnd = openingBalanceVnd;
+                paymentVnd = principalPaidVnd + interestVnd;
+                endingBalanceVnd = 0L;
+            }
+
+            balance = endingBalanceVnd;
+            totalPrincipalPaidVnd += principalPaidVnd;
+            totalInterestActualVnd += interestVnd;
+
+            schedule.Add(new AmortizationInstallmentResponse(
+                Month: month,
+                OpeningBalanceVnd: openingBalanceVnd,
+                PaymentVnd: paymentVnd,
+                InterestVnd: interestVnd,
+                PrincipalPaidVnd: principalPaidVnd,
+                EndingBalanceVnd: endingBalanceVnd));
+        }
+
+        return new AutoLoanAmortizationResponse(
+            Summary: summary,
+            Schedule: schedule,
+            TotalPrincipalPaidVnd: totalPrincipalPaidVnd,
+            TotalInterestActualVnd: totalInterestActualVnd,
+            FinalMonthResidualVnd: balance);
+    }
+
     public (ConfigurationCompareResponse? Comparison, string? ValidationError) CompareConfigurations(
         ConfigurationCompareRequest request)
     {

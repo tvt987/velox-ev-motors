@@ -69,7 +69,7 @@ export function SavedBuildsDrawer({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+      className="no-print fixed inset-0 z-50 flex justify-end bg-black/78"
       role="dialog"
       aria-modal="true"
       aria-label={t.configurator.savedDrawerTitle}

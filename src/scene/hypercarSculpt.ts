@@ -277,13 +277,13 @@ export function createLoftedMonocoqueGeometry(modelId: ModelId): THREE.BufferGeo
     }
   };
   addRange(0.0, 0.1, 18, true);
-  addRange(0.1, 0.34, 24, false);
+  addRange(0.1, 0.34, 26, false);
   addRange(0.34, 0.66, 20, false);
-  addRange(0.66, 0.9, 24, false);
-  addRange(0.9, 1.0, 16, false);
+  addRange(0.66, 0.9, 26, false);
+  addRange(0.9, 1.0, 18, false);
 
   const Nu = uStations.length - 1;
-  const halfSteps = 24;
+  const halfSteps = 26;
   const Nv = halfSteps * 2;
 
   const positions: number[] = [];
@@ -446,8 +446,8 @@ export function sampleFlushHeaderOpticalPose(modelId: ModelId): {
  */
 export function createLoftedCanopyGeometry(modelId: ModelId): THREE.BufferGeometry {
   const m = getHypercarSculptMetrics(modelId);
-  const Nu = 46;
-  const halfSteps = 14;
+  const Nu = 54;
+  const halfSteps = 18;
   const Nv = halfSteps * 2;
 
   const positions: number[] = [];

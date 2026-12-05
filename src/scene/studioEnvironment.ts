@@ -14,7 +14,6 @@ export function createShowroomStudioEnvironment(
   variant: StudioEnvVariant = 'dark',
 ): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
   const isPavilion = variant === 'pavilion';

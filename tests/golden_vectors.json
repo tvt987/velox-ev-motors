@@ -1,0 +1,547 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "velox-ev-motors",
+  "description": "Cross-language golden vectors enforcing bit-identical physics & financial parity across TypeScript (Vitest) and .NET 10 (xUnit).",
+  "rangeVectors": [
+    {
+      "id": "gt9_100kmh_optimal_24c",
+      "config": {
+        "modelId": "gt9",
+        "paintId": "cobalt",
+        "rimSize": 20,
+        "aeroPackageId": "gt-standard",
+        "wheelStyleId": "aero-blade",
+        "caliperId": "gold",
+        "interiorId": "nappa",
+        "autonomousFsd": true
+      },
+      "env": {
+        "speedKmh": 100,
+        "ambientTempC": 24,
+        "hvacMode": "standard",
+        "headwindKmh": 0
+      },
+      "expected": {
+        "realWorldRangeKm": 886,
+        "wltpRangeKm": 696,
+        "deltaKm": 190,
+        "deltaPct": 27.3,
+        "consumptionWhPerKm": 127,
+        "consumptionKwhPer100Km": 12.7,
+        "aeroPowerKw": 5.67,
+        "rollingPowerKw": 4.84,
+        "hvacAuxPowerKw": 1.1,
+        "totalMechanicalWheelPowerKw": 10.51,
+        "totalBatteryDrawKw": 12.65,
+        "aeroSharePct": 49,
+        "rollingSharePct": 42,
+        "hvacSharePct": 9,
+        "airDensityKgM3": 1.1879,
+        "batteryThermalFactor": 1,
+        "usableBatteryKwh": 112.1
+      }
+    },
+    {
+      "id": "gt9_130kmh_carbon21_hot_40c_headwind",
+      "config": {
+        "modelId": "gt9",
+        "paintId": "magma",
+        "rimSize": 21,
+        "aeroPackageId": "forged-carbon",
+        "wheelStyleId": "track-mesh",
+        "caliperId": "red",
+        "interiorId": "nappa",
+        "autonomousFsd": false
+      },
+      "env": {
+        "speedKmh": 130,
+        "ambientTempC": 40,
+        "hvacMode": "max",
+        "headwindKmh": 20
+      },
+      "expected": {
+        "realWorldRangeKm": 457,
+        "wltpRangeKm": 666,
+        "deltaKm": -209,
+        "deltaPct": -31.4,
+        "consumptionWhPerKm": 232,
+        "consumptionKwhPer100Km": 23.2,
+        "aeroPowerKw": 16.86,
+        "rollingPowerKw": 6.82,
+        "hvacAuxPowerKw": 4.14,
+        "totalMechanicalWheelPowerKw": 23.67,
+        "totalBatteryDrawKw": 30.15,
+        "aeroSharePct": 61,
+        "rollingSharePct": 25,
+        "hvacSharePct": 14,
+        "airDensityKgM3": 1.1272,
+        "batteryThermalFactor": 0.946,
+        "usableBatteryKwh": 106
+      }
+    },
+    {
+      "id": "crossx_90kmh_cold_minus5c_heating",
+      "config": {
+        "modelId": "crossx",
+        "paintId": "glacier",
+        "rimSize": 20,
+        "aeroPackageId": "gt-standard",
+        "wheelStyleId": "aero-blade",
+        "caliperId": "obsidian",
+        "interiorId": "chalk",
+        "autonomousFsd": true
+      },
+      "env": {
+        "speedKmh": 90,
+        "ambientTempC": -5,
+        "hvacMode": "standard",
+        "headwindKmh": 0
+      },
+      "expected": {
+        "realWorldRangeKm": 396,
+        "wltpRangeKm": 586,
+        "deltaKm": -190,
+        "deltaPct": -32.4,
+        "consumptionWhPerKm": 189,
+        "consumptionKwhPer100Km": 18.9,
+        "aeroPowerKw": 6.84,
+        "rollingPowerKw": 4.64,
+        "hvacAuxPowerKw": 4.38,
+        "totalMechanicalWheelPowerKw": 11.49,
+        "totalBatteryDrawKw": 17,
+        "aeroSharePct": 44,
+        "rollingSharePct": 30,
+        "hvacSharePct": 26,
+        "airDensityKgM3": 1.3164,
+        "batteryThermalFactor": 0.8045,
+        "usableBatteryKwh": 74.9
+      }
+    },
+    {
+      "id": "urbans_80kmh_19in_eco_22c_hvac_off",
+      "config": {
+        "modelId": "urbans",
+        "paintId": "lime",
+        "rimSize": 19,
+        "aeroPackageId": "gt-standard",
+        "wheelStyleId": "aero-blade",
+        "caliperId": "lime",
+        "interiorId": "weavetek",
+        "autonomousFsd": false
+      },
+      "env": {
+        "speedKmh": 80,
+        "ambientTempC": 22,
+        "hvacMode": "off",
+        "headwindKmh": 0
+      },
+      "expected": {
+        "realWorldRangeKm": 831,
+        "wltpRangeKm": 545,
+        "deltaKm": 286,
+        "deltaPct": 52.5,
+        "consumptionWhPerKm": 89,
+        "consumptionKwhPer100Km": 8.9,
+        "aeroPowerKw": 3.15,
+        "rollingPowerKw": 2.93,
+        "hvacAuxPowerKw": 0.45,
+        "totalMechanicalWheelPowerKw": 6.08,
+        "totalBatteryDrawKw": 7.13,
+        "aeroSharePct": 48,
+        "rollingSharePct": 45,
+        "hvacSharePct": 7,
+        "airDensityKgM3": 1.196,
+        "batteryThermalFactor": 1,
+        "usableBatteryKwh": 74.1
+      }
+    }
+  ],
+  "dragKinematicsVectors": [
+    {
+      "id": "gt9_apex_track_slicks",
+      "config": {
+        "modelId": "gt9",
+        "paintId": "magma",
+        "rimSize": 21,
+        "aeroPackageId": "forged-carbon",
+        "wheelStyleId": "track-mesh",
+        "caliperId": "red",
+        "interiorId": "nappa",
+        "autonomousFsd": false
+      },
+      "launch": {
+        "driveMode": "track",
+        "surface": "slicks",
+        "batterySocPct": 95
+      },
+      "expected": {
+        "zeroTo100Sec": 2.05,
+        "zeroTo200Sec": 5.45,
+        "zeroTo400mSec": 8.93,
+        "trap400mKmh": 261.3,
+        "quarterMileSec": 8.97,
+        "quarterMileTrapKmh": 261.8,
+        "peakAccelerationG": 1.45,
+        "peakTorqueNm": 1280,
+        "peakPowerKw": 851,
+        "peakBatteryDischargeKw": 942.7,
+        "maxDownforceKg": 515
+      }
+    },
+    {
+      "id": "gt9_std_track_wet",
+      "config": {
+        "modelId": "gt9",
+        "paintId": "cobalt",
+        "rimSize": 20,
+        "aeroPackageId": "gt-standard",
+        "wheelStyleId": "aero-blade",
+        "caliperId": "gold",
+        "interiorId": "nappa",
+        "autonomousFsd": true
+      },
+      "launch": {
+        "driveMode": "track",
+        "surface": "wet",
+        "batterySocPct": 90
+      },
+      "expected": {
+        "zeroTo100Sec": 3.62,
+        "zeroTo200Sec": 7.41,
+        "zeroTo400mSec": 10.41,
+        "trap400mKmh": 253.6,
+        "quarterMileSec": 10.44,
+        "quarterMileTrapKmh": 254.1,
+        "peakAccelerationG": 0.82,
+        "peakTorqueNm": 1280,
+        "peakPowerKw": 851,
+        "peakBatteryDischargeKw": 942.7,
+        "maxDownforceKg": 489
+      }
+    },
+    {
+      "id": "crossx_sport_dry",
+      "config": {
+        "modelId": "crossx",
+        "paintId": "glacier",
+        "rimSize": 20,
+        "aeroPackageId": "gt-standard",
+        "wheelStyleId": "aero-blade",
+        "caliperId": "obsidian",
+        "interiorId": "chalk",
+        "autonomousFsd": true
+      },
+      "launch": {
+        "driveMode": "sport",
+        "surface": "dry",
+        "batterySocPct": 85
+      },
+      "expected": {
+        "zeroTo100Sec": 4.31,
+        "zeroTo200Sec": 13,
+        "zeroTo400mSec": 12.28,
+        "trap400mKmh": 193.8,
+        "quarterMileSec": 12.32,
+        "quarterMileTrapKmh": 194.2,
+        "peakAccelerationG": 0.69,
+        "peakTorqueNm": 759,
+        "peakPowerKw": 392,
+        "peakBatteryDischargeKw": 435.5,
+        "maxDownforceKg": 282
+      }
+    },
+    {
+      "id": "urbans_eco_dry_low_soc",
+      "config": {
+        "modelId": "urbans",
+        "paintId": "lime",
+        "rimSize": 19,
+        "aeroPackageId": "gt-standard",
+        "wheelStyleId": "aero-blade",
+        "caliperId": "lime",
+        "interiorId": "weavetek",
+        "autonomousFsd": false
+      },
+      "launch": {
+        "driveMode": "eco",
+        "surface": "dry",
+        "batterySocPct": 24
+      },
+      "expected": {
+        "zeroTo100Sec": 8.82,
+        "zeroTo200Sec": 13,
+        "zeroTo400mSec": 13,
+        "trap400mKmh": 128.4,
+        "quarterMileSec": 13,
+        "quarterMileTrapKmh": 128.4,
+        "peakAccelerationG": 0.35,
+        "peakTorqueNm": 291,
+        "peakPowerKw": 135,
+        "peakBatteryDischargeKw": 151.2,
+        "maxDownforceKg": 97
+      }
+    }
+  ],
+  "tcoAndTaxShieldVectors": [
+    {
+      "id": "gt9_vn_exempt_cit20_single",
+      "config": {
+        "modelId": "gt9",
+        "paintId": "cobalt",
+        "rimSize": 20,
+        "aeroPackageId": "gt-standard",
+        "wheelStyleId": "aero-blade",
+        "caliperId": "gold",
+        "interiorId": "nappa",
+        "autonomousFsd": true
+      },
+      "tco": {
+        "annualKm": 20000,
+        "electricityVndPerKwh": 3200,
+        "petrolVndPerLiter": 23500,
+        "evEnergyKwhPer100Km": 18.2,
+        "applyVnEvTaxExemption": true,
+        "registrationTaxRatePct": 10
+      },
+      "shield": {
+        "fleetSize": 1,
+        "iceReferencePriceVnd": 9800000000,
+        "corporateCitRatePct": 20
+      },
+      "expectedQuote": {
+        "buildCode": "VLX-GT9-6PMB",
+        "totalPriceVnd": 2795000000,
+        "totalPriceUsd": 110039,
+        "effectiveCd": 0.199,
+        "effectiveWeightKg": 2168,
+        "wltpRangeKm": 696,
+        "zeroToHundredSec": 2.85
+      },
+      "expectedTco": {
+        "evUpfrontRegFeeVnd": 0,
+        "petrolUpfrontRegFeeVnd": 265000000,
+        "registrationFeeSavedVnd": 265000000,
+        "evEnergy5YrVnd": 62899200,
+        "petrolFuel5YrVnd": 267900000,
+        "fuelSaved5YrVnd": 205000800,
+        "evMaintenance5YrVnd": 25000000,
+        "petrolMaintenance5YrVnd": 113500000,
+        "evTotal5YrVnd": 87899200,
+        "petrolTotal5YrVnd": 646400000,
+        "netSavings5YrVnd": 558500800,
+        "co2AvoidedTonnes": 18.1
+      },
+      "expectedShield": {
+        "volumeDiscountPct": 0,
+        "discountedUnitPriceVnd": 2795000000,
+        "vnEvRegFeeAdvantageVnd": 980000000,
+        "corporateCitGrossOutflowVnd": 2882899200,
+        "corporateCitTotalShieldVnd": 576579840,
+        "corporateCitResidual5YrVnd": 1341600000,
+        "corporateCitNetEffective5YrVnd": 964719360,
+        "leaseNetEffective5YrVnd": 2123281376,
+        "recommendedStructure": "corporate-cit"
+      }
+    },
+    {
+      "id": "crossx_taxed_cit20_fleet8",
+      "config": {
+        "modelId": "crossx",
+        "paintId": "obsidian",
+        "rimSize": 21,
+        "aeroPackageId": "forged-carbon",
+        "wheelStyleId": "track-mesh",
+        "caliperId": "lime",
+        "interiorId": "chalk",
+        "autonomousFsd": true
+      },
+      "tco": {
+        "annualKm": 28000,
+        "electricityVndPerKwh": 3450,
+        "petrolVndPerLiter": 24200,
+        "evEnergyKwhPer100Km": 20.4,
+        "applyVnEvTaxExemption": false,
+        "registrationTaxRatePct": 10
+      },
+      "shield": {
+        "fleetSize": 8,
+        "iceReferencePriceVnd": 6500000000,
+        "corporateCitRatePct": 20
+      },
+      "expectedQuote": {
+        "buildCode": "VLX-CX1-1KI8",
+        "totalPriceVnd": 2441000000,
+        "totalPriceUsd": 96102,
+        "effectiveCd": 0.272,
+        "effectiveWeightKg": 2300,
+        "wltpRangeKm": 550,
+        "zeroToHundredSec": 3.61
+      },
+      "expectedTco": {
+        "evUpfrontRegFeeVnd": 244100000,
+        "petrolUpfrontRegFeeVnd": 205000000,
+        "registrationFeeSavedVnd": -39100000,
+        "evEnergy5YrVnd": 106414560,
+        "petrolFuel5YrVnd": 359128000,
+        "fuelSaved5YrVnd": 252713440,
+        "evMaintenance5YrVnd": 27800000,
+        "petrolMaintenance5YrVnd": 125900000,
+        "evTotal5YrVnd": 378314560,
+        "petrolTotal5YrVnd": 690028000,
+        "netSavings5YrVnd": 311713440,
+        "co2AvoidedTonnes": 21.3
+      },
+      "expectedShield": {
+        "volumeDiscountPct": 5.5,
+        "discountedUnitPriceVnd": 2306745000,
+        "vnEvRegFeeAdvantageVnd": 3354604000,
+        "corporateCitGrossOutflowVnd": 21373072480,
+        "corporateCitTotalShieldVnd": 4274614496,
+        "corporateCitResidual5YrVnd": 8857900800,
+        "corporateCitNetEffective5YrVnd": 8240557184,
+        "leaseNetEffective5YrVnd": 14534379392,
+        "recommendedStructure": "corporate-cit"
+      }
+    },
+    {
+      "id": "urbans_vn_exempt_cit15_fleet3",
+      "config": {
+        "modelId": "urbans",
+        "paintId": "glacier",
+        "rimSize": 19,
+        "aeroPackageId": "gt-standard",
+        "wheelStyleId": "aero-blade",
+        "caliperId": "obsidian",
+        "interiorId": "weavetek",
+        "autonomousFsd": false
+      },
+      "tco": {
+        "annualKm": 18000,
+        "electricityVndPerKwh": 3100,
+        "petrolVndPerLiter": 23000,
+        "evEnergyKwhPer100Km": 14.8,
+        "applyVnEvTaxExemption": true,
+        "registrationTaxRatePct": 12
+      },
+      "shield": {
+        "fleetSize": 3,
+        "iceReferencePriceVnd": 3200000000,
+        "corporateCitRatePct": 15
+      },
+      "expectedQuote": {
+        "buildCode": "VLX-US7-1CD8",
+        "totalPriceVnd": 1180000000,
+        "totalPriceUsd": 46457,
+        "effectiveCd": 0.22,
+        "effectiveWeightKg": 1790,
+        "wltpRangeKm": 545,
+        "zeroToHundredSec": 4.9
+      },
+      "expectedTco": {
+        "evUpfrontRegFeeVnd": 0,
+        "petrolUpfrontRegFeeVnd": 151200000,
+        "registrationFeeSavedVnd": 151200000,
+        "evEnergy5YrVnd": 44595360,
+        "petrolFuel5YrVnd": 178020000,
+        "fuelSaved5YrVnd": 133424640,
+        "evMaintenance5YrVnd": 24300000,
+        "petrolMaintenance5YrVnd": 110400000,
+        "evTotal5YrVnd": 68895360,
+        "petrolTotal5YrVnd": 439620000,
+        "netSavings5YrVnd": 370724640,
+        "co2AvoidedTonnes": 11.8
+      },
+      "expectedShield": {
+        "volumeDiscountPct": 3,
+        "discountedUnitPriceVnd": 1144600000,
+        "vnEvRegFeeAdvantageVnd": 1152000000,
+        "corporateCitGrossOutflowVnd": 3640486080,
+        "corporateCitTotalShieldVnd": 546072912,
+        "corporateCitResidual5YrVnd": 1648224000,
+        "corporateCitNetEffective5YrVnd": 1446189168,
+        "leaseNetEffective5YrVnd": 3018106152,
+        "recommendedStructure": "corporate-cit"
+      }
+    }
+  ],
+  "loanAmortizationVectors": [
+    {
+      "id": "gt9_loan_60m_8p4_apr_tradein",
+      "loanInput": {
+        "vehiclePriceVnd": 2795000000,
+        "tradeInCreditVnd": 500000000,
+        "downPaymentPct": 20,
+        "termMonths": 60,
+        "annualInterestRatePct": 8.4
+      },
+      "expected": {
+        "netVehiclePriceVnd": 2295000000,
+        "downPaymentVnd": 459000000,
+        "principalVnd": 1836000000,
+        "monthlyPaymentVnd": 37579925,
+        "totalInterestVnd": 418795500,
+        "totalPayableVnd": 2713795500,
+        "scheduleLength": 60,
+        "totalPrincipalPaidVnd": 1836000000,
+        "totalInterestActualVnd": 418795514,
+        "finalMonthResidualVnd": 0,
+        "month1InterestVnd": 12852000,
+        "month1PrincipalVnd": 24727925,
+        "finalMonthPaymentVnd": 37579939,
+        "finalMonthEndingBalanceVnd": 0
+      }
+    },
+    {
+      "id": "crossx_loan_36m_zero_apr",
+      "loanInput": {
+        "vehiclePriceVnd": 1890000000,
+        "tradeInCreditVnd": 90000000,
+        "downPaymentPct": 25,
+        "termMonths": 36,
+        "annualInterestRatePct": 0
+      },
+      "expected": {
+        "netVehiclePriceVnd": 1800000000,
+        "downPaymentVnd": 450000000,
+        "principalVnd": 1350000000,
+        "monthlyPaymentVnd": 37500000,
+        "totalInterestVnd": 0,
+        "totalPayableVnd": 1800000000,
+        "scheduleLength": 36,
+        "totalPrincipalPaidVnd": 1350000000,
+        "totalInterestActualVnd": 0,
+        "finalMonthResidualVnd": 0,
+        "month1InterestVnd": 0,
+        "month1PrincipalVnd": 37500000,
+        "finalMonthPaymentVnd": 37500000,
+        "finalMonthEndingBalanceVnd": 0
+      }
+    },
+    {
+      "id": "urbans_full_tradein_zero_principal",
+      "loanInput": {
+        "vehiclePriceVnd": 1180000000,
+        "tradeInCreditVnd": 1350000000,
+        "downPaymentPct": 20,
+        "termMonths": 48,
+        "annualInterestRatePct": 7.5
+      },
+      "expected": {
+        "netVehiclePriceVnd": 0,
+        "downPaymentVnd": 0,
+        "principalVnd": 0,
+        "monthlyPaymentVnd": 0,
+        "totalInterestVnd": 0,
+        "totalPayableVnd": 0,
+        "scheduleLength": 0,
+        "totalPrincipalPaidVnd": 0,
+        "totalInterestActualVnd": 0,
+        "finalMonthResidualVnd": 0,
+        "month1InterestVnd": 0,
+        "month1PrincipalVnd": 0,
+        "finalMonthPaymentVnd": 0,
+        "finalMonthEndingBalanceVnd": 0
+      }
+    }
+  ]
+}

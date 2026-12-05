@@ -33,6 +33,7 @@ builder.Services.AddSingleton<VehiclePricingEngine>();
 builder.Services.AddSingleton<TrackPhysicsEngine>();
 builder.Services.AddSingleton<GhostTelemetryEngine>();
 builder.Services.AddSingleton<CorporateTaxShieldEngine>();
+builder.Services.AddSingleton<RangeAndDragPhysicsEngine>();
 builder.Services.AddSingleton<IdempotentSlotLocker>();
 
 var app = builder.Build();
@@ -233,6 +234,46 @@ app.MapPost("/api/v1/finance/tco-shield", (
 })
 .WithName("ComputeCorporateTaxShield")
 .WithTags("Finance");
+
+// 7. Real-World Aerodynamic Drag + Rolling Resistance + Thermal Range Solver
+app.MapPost("/api/v1/telemetry/range-sim", (
+    [FromBody] RangePhysicsRequest request,
+    RangeAndDragPhysicsEngine rangeEngine) =>
+{
+    var (result, validationError) = rangeEngine.SimulateRealWorldRange(request);
+    if (validationError is not null || result is null)
+    {
+        return Results.Problem(
+            title: "Invalid range simulation request",
+            detail: validationError,
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?> { ["errorCode"] = "INVALID_RANGE_SIM_REQUEST" });
+    }
+
+    return Results.Ok(result);
+})
+.WithName("SimulateRealWorldRange")
+.WithTags("Telemetry");
+
+// 8. 0-100 km/h & 0-400m Drag Kinematics Solver
+app.MapPost("/api/v1/telemetry/drag-kinematics", (
+    [FromBody] DragKinematicsRequest request,
+    RangeAndDragPhysicsEngine dragEngine) =>
+{
+    var (result, validationError) = dragEngine.SimulateDragKinematics(request);
+    if (validationError is not null || result is null)
+    {
+        return Results.Problem(
+            title: "Invalid drag kinematics request",
+            detail: validationError,
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?> { ["errorCode"] = "INVALID_DRAG_KINEMATICS_REQUEST" });
+    }
+
+    return Results.Ok(result);
+})
+.WithName("SimulateDragKinematics")
+.WithTags("Telemetry");
 
 app.Run();
 
