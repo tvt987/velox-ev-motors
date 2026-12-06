@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TranslationDict } from '../data/i18n';
 import {
   AERO_PACKAGE_LIST,
@@ -72,7 +72,7 @@ interface ConfiguratorStudioProps {
   onDriveModeActiveChange?: (active: boolean) => void;
 }
 
-export function ConfiguratorStudio({
+export const ConfiguratorStudio = memo(function ConfiguratorStudio({
   config,
   spec,
   driveMode,
@@ -108,6 +108,7 @@ export function ConfiguratorStudio({
   const [openDoors, setOpenDoors] = useState(false);
   const [windTunnelOn, setWindTunnelOn] = useState(false);
   const [rollingSpeedKmh, setRollingSpeedKmh] = useState(0);
+  const [sliderSpeedKmh, setSliderSpeedKmh] = useState(0);
   const [lightingEnv, setLightingEnv] = useState<LightingEnv>('obsidian');
   const [zoomDeltaSeq, setZoomDeltaSeq] = useState<{ seq: number; delta: number }>({
     seq: 0,
@@ -207,6 +208,7 @@ export function ConfiguratorStudio({
     setWindTunnelOn((prev) => {
       const next = !prev;
       if (next && rollingSpeedKmh < 160) {
+        setSliderSpeedKmh(180);
         setRollingSpeedKmh(180);
       }
       return next;
@@ -768,15 +770,19 @@ export function ConfiguratorStudio({
                           min={0}
                           max={260}
                           step={5}
-                          value={rollingSpeedKmh}
-                          onChange={(e) => setRollingSpeedKmh(Number(e.target.value))}
+                          value={sliderSpeedKmh}
+                          onChange={(e) => {
+                            const nextSpeed = Number(e.target.value);
+                            setSliderSpeedKmh(nextSpeed);
+                            startTransition(() => setRollingSpeedKmh(nextSpeed));
+                          }}
                           className="velox-slider velox-slider-cobalt max-w-[160px]"
                         />
                         <span
                           data-testid="rolling-speed-readout"
                           className="shrink-0 font-mono-tech text-[11px] font-bold text-cyan-400"
                         >
-                          {rollingSpeedKmh} km/h
+                          {sliderSpeedKmh} km/h
                         </span>
                       </div>
 
@@ -1373,4 +1379,4 @@ export function ConfiguratorStudio({
       </div>
     </section>
   );
-}
+});

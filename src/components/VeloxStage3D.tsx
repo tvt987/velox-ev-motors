@@ -1,5 +1,6 @@
 import {
   lazy,
+  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -50,6 +51,7 @@ import {
 import {
   applyShowroomLightingEnv,
   buildShowroomStageRig,
+  detectIntegratedGpu,
   detectSwiftShader,
   inspectVeloxStageScene,
   type LightingRefs,
@@ -179,7 +181,7 @@ function getModelHotspots(modelId: ComputedBuildSpec['model']['id']): HotspotMet
   ];
 }
 
-export function VeloxStage3D({
+export const VeloxStage3D = memo(function VeloxStage3D({
   spec,
   theme,
   lang,
@@ -607,8 +609,12 @@ export function VeloxStage3D({
     rendererRef.current = renderer;
 
     const isSwiftShader = detectSwiftShader(renderer);
+    const isIntegratedGpu = !isSwiftShader && detectIntegratedGpu(renderer);
     const renderTier = isSwiftShader ? 'balanced-swiftshader' : 'high-hardware';
-    const maxDpr = isSwiftShader ? 1.0 : 2.0;
+    const maxDpr = isSwiftShader ? 0.85 : isIntegratedGpu ? 1.25 : 1.5;
+    let adaptiveDprScale = 1.0;
+    let currentDpr = 1.0;
+    let slowGpuFrames = 0;
 
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -678,27 +684,51 @@ export function VeloxStage3D({
     let lastW = 0;
     let lastH = 0;
     let lastDpr = 0;
+    let resizeRafId = 0;
+    let cachedDomRect = renderer.domElement.getBoundingClientRect();
+    const refreshDomRect = () => {
+      if (!isDisposed) {
+        cachedDomRect = renderer.domElement.getBoundingClientRect();
+      }
+    };
+
     const handleResize = () => {
       if (!container) return;
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
-      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-      if (w === lastW && h === lastH && dpr === lastDpr) return;
+      currentDpr = Math.max(0.72, Math.min(window.devicePixelRatio || 1, maxDpr) * adaptiveDprScale);
+      if (w === lastW && h === lastH && currentDpr === lastDpr) {
+        refreshDomRect();
+        return;
+      }
       lastW = w;
       lastH = h;
-      lastDpr = dpr;
-      renderer.setPixelRatio(dpr);
+      lastDpr = currentDpr;
+      renderer.setPixelRatio(currentDpr);
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       if (!driveModeActiveRef.current) {
         camera.fov = getBaseShowroomFov();
       }
       camera.updateProjectionMatrix();
+      cachedDomRect = renderer.domElement.getBoundingClientRect();
       invalidateShadows();
     };
     handleResize();
+    try {
+      renderer.compile(scene, camera);
+    } catch {
+      // Ignore headless shader compile quirks
+    }
 
-    const resizeObserver = new ResizeObserver(handleResize);
+    const resizeObserver = new ResizeObserver(() => {
+      if (resizeRafId === 0) {
+        resizeRafId = window.requestAnimationFrame(() => {
+          resizeRafId = 0;
+          handleResize();
+        });
+      }
+    });
     resizeObserver.observe(container);
 
     const perfGuard = new ClientPerfTelemetryGuard({
@@ -721,6 +751,9 @@ export function VeloxStage3D({
     const gl = renderer.getContext();
     const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? gl : null;
     let activeFence: WebGLSync | null = null;
+    let fenceDeferCount = 0;
+    let scrollingUntilMs = 0;
+    let isExternalPaused = false;
 
     let rafId = 0;
     let paceTimerId = 0;
@@ -793,6 +826,7 @@ export function VeloxStage3D({
       orbitRef.current.lastY = e.clientY;
       downX = e.clientX;
       downY = e.clientY;
+      refreshDomRect();
       dom.style.cursor = 'grabbing';
       dom.setPointerCapture(e.pointerId);
     };
@@ -811,12 +845,12 @@ export function VeloxStage3D({
 
       if (!hotspotsEnabledRef.current || cameraPresetRef.current === 'cockpit') return;
       const now = performance.now();
-      if (now - lastHoverRaycastMs < 45) return;
+      if (now - lastHoverRaycastMs < 50) return;
       lastHoverRaycastMs = now;
 
       const dyn = dynamicRefs.current;
       if (!dyn) return;
-      const rect = dom.getBoundingClientRect();
+      const rect = cachedDomRect;
       if (rect.width <= 0 || rect.height <= 0) return;
       pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -900,10 +934,59 @@ export function VeloxStage3D({
     const animate = (nowMs: number) => {
       rafId = 0;
       paceTimerId = 0;
-      if (isDisposed || !shouldRunRafLoop({ isVisible: isVisibleRef.current, isDocumentHidden: document.hidden })) {
+      if (
+        isDisposed ||
+        !shouldRunRafLoop({
+          isVisible: isVisibleRef.current,
+          isDocumentHidden: document.hidden,
+          isPaused: isExternalPaused,
+        })
+      ) {
         perfGuard.setPaused(true);
         onFpsTelemetryRef.current?.({ fps: 0, frameMs: 0, paused: true });
         return;
+      }
+
+      const isDrive = driveModeActiveRef.current;
+
+      // 220ms passive wheel/scroll burst GPU yield
+      if (nowMs < scrollingUntilMs && renderedFrames >= 6 && !isDrive) {
+        lastTimestamp = nowMs;
+        paceTimerId = window.setTimeout(() => {
+          paceTimerId = 0;
+          if (!isDisposed) rafId = window.requestAnimationFrame(animate);
+        }, 65);
+        return;
+      }
+
+      // Non-blocking WebGL2 fenceSync pacing guard so SwiftShader/GPU never backs up event loop
+      if (gl2 && activeFence) {
+        const status = gl2.clientWaitSync(activeFence, gl2.SYNC_FLUSH_COMMANDS_BIT, 0);
+        if (status === gl2.TIMEOUT_EXPIRED && fenceDeferCount < 2 && renderedFrames >= 3) {
+          fenceDeferCount += 1;
+          paceTimerId = window.setTimeout(() => {
+            paceTimerId = 0;
+            if (!isDisposed) rafId = window.requestAnimationFrame(animate);
+          }, isSwiftShader ? 45 : 16);
+          return;
+        }
+        gl2.deleteSync(activeFence);
+        activeFence = null;
+        fenceDeferCount = 0;
+      }
+
+      const rawDtMs = nowMs - lastTimestamp;
+      if (!isSwiftShader && renderedFrames > 8 && rawDtMs > 0 && rawDtMs < 250) {
+        if (rawDtMs > 24) {
+          slowGpuFrames += 1;
+          if (slowGpuFrames >= 6 && adaptiveDprScale > 0.72) {
+            adaptiveDprScale = adaptiveDprScale > 0.9 ? 0.82 : 0.72;
+            slowGpuFrames = 0;
+            handleResize();
+          }
+        } else if (slowGpuFrames > 0) {
+          slowGpuFrames -= 1;
+        }
       }
 
       const curFpsEl = fpsHudRefLatest.current?.current ?? null;
@@ -914,14 +997,6 @@ export function VeloxStage3D({
       perfGuard.setPaused(false);
       perfGuard.beginFrame(performance.now());
 
-      if (gl2 && activeFence) {
-        const status = gl2.clientWaitSync(activeFence, 0, 0);
-        if (status === gl2.ALREADY_SIGNALED || status === gl2.CONDITION_SATISFIED || status === gl2.WAIT_FAILED) {
-          gl2.deleteSync(activeFence);
-          activeFence = null;
-        }
-      }
-
       const dtSec = clampFrameDelta(nowMs, lastTimestamp, 0.05);
       const wallDtSec = dtSec;
       lastTimestamp = nowMs;
@@ -929,7 +1004,6 @@ export function VeloxStage3D({
       const reducedMotion = reducedMotionRef.current;
       elapsed += dtSec * (reducedMotion ? 0.45 : 1.5);
 
-      const isDrive = driveModeActiveRef.current;
       const dyn = dynamicRefs.current;
       const isCockpitPov = isDrive
         ? driveCameraModeRef.current === 'cockpit'
@@ -1198,6 +1272,7 @@ export function VeloxStage3D({
 
       if (gl2 && activeFence === null) {
         activeFence = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl2.flush();
       }
 
       const perfSnap = perfGuard.getSnapshot();
@@ -1251,11 +1326,19 @@ export function VeloxStage3D({
         }
       }
 
-      if (!isDisposed && shouldRunRafLoop({ isVisible: isVisibleRef.current, isDocumentHidden: document.hidden })) {
-        if (isSwiftShader && renderedFrames >= 8 && !isDrive && !orbitRef.current.dragging) {
+      if (
+        !isDisposed &&
+        shouldRunRafLoop({
+          isVisible: isVisibleRef.current,
+          isDocumentHidden: document.hidden,
+          isPaused: isExternalPaused,
+        })
+      ) {
+        if (isSwiftShader && renderedFrames >= 6 && !isDrive) {
           paceTimerId = window.setTimeout(() => {
+            paceTimerId = 0;
             if (!isDisposed) rafId = window.requestAnimationFrame(animate);
-          }, 95);
+          }, 130);
         } else {
           rafId = window.requestAnimationFrame(animate);
         }
@@ -1264,7 +1347,13 @@ export function VeloxStage3D({
 
     scheduleOrPause = () => {
       if (isDisposed) return;
-      if (shouldRunRafLoop({ isVisible: isVisibleRef.current, isDocumentHidden: document.hidden })) {
+      if (
+        shouldRunRafLoop({
+          isVisible: isVisibleRef.current,
+          isDocumentHidden: document.hidden,
+          isPaused: isExternalPaused,
+        })
+      ) {
         if (rafId === 0 && paceTimerId === 0) {
           lastTimestamp = performance.now();
           rafId = window.requestAnimationFrame(animate);
@@ -1278,7 +1367,19 @@ export function VeloxStage3D({
     };
 
     const onVisibilityChange = () => scheduleOrPause();
+    const onScrollOrWheel = () => {
+      scrollingUntilMs = performance.now() + 220;
+      refreshDomRect();
+    };
+    const onExternalPause = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ paused?: boolean }>).detail;
+      isExternalPaused = Boolean(detail?.paused);
+      scheduleOrPause();
+    };
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('scroll', onScrollOrWheel, { passive: true });
+    window.addEventListener('wheel', onScrollOrWheel, { passive: true });
+    window.addEventListener('tvt:pause-bg-webgl', onExternalPause as EventListener);
     scheduleOrPause();
 
     return () => {
@@ -1289,9 +1390,13 @@ export function VeloxStage3D({
       const prevMetrics = (window as unknown as { __TVT_STAGE_METRICS__?: Record<string, unknown> }).__TVT_STAGE_METRICS__;
       if (prevMetrics) prevMetrics.disposed = true;
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      if (resizeRafId !== 0) window.cancelAnimationFrame(resizeRafId);
       if (paceTimerId !== 0) window.clearTimeout(paceTimerId);
       if (gl2 && activeFence) gl2.deleteSync(activeFence);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('scroll', onScrollOrWheel);
+      window.removeEventListener('wheel', onScrollOrWheel);
+      window.removeEventListener('tvt:pause-bg-webgl', onExternalPause as EventListener);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       dom.removeEventListener('webglcontextlost', onContextLost);
@@ -1372,7 +1477,7 @@ export function VeloxStage3D({
     carContainer.add(group);
     dynamicRefs.current = refs;
     invalidateShadowsRef.current();
-  }, [spec, lightingEnv]);
+  }, [spec]);
 
   useEffect(() => {
     const L = lightingRefs.current;
@@ -1497,6 +1602,6 @@ export function VeloxStage3D({
       )}
     </div>
   );
-}
+});
 
 export default VeloxStage3D;

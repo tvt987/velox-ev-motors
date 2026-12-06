@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { TranslationDict } from '../data/i18n';
 import { DEFAULT_BUILD_CONFIG } from '../data/veloxCatalog';
@@ -56,6 +56,15 @@ import { SpecPrintSheet } from './SpecPrintSheet';
 import { TrackTelemetryLab } from './TrackTelemetryLab';
 import type { VeloxStageInspectorContext } from './VeloxStage3D';
 
+export type WorkbenchLabTab =
+  | 'telemetry'
+  | 'launch'
+  | 'arena'
+  | 'physics'
+  | 'routes'
+  | 'finance'
+  | 'showroom';
+
 export interface WorkbenchDeepActionCommand {
   seq: number;
   kind: 'csv' | 'md' | 'json' | 'print';
@@ -75,8 +84,12 @@ export interface WorkbenchDeepProps {
   drawerOpen: boolean;
   compareOpen: boolean;
   inspectorOpen: boolean;
+  sectionsMounted?: boolean;
+  activeLabTab?: WorkbenchLabTab;
   stageContext: VeloxStageInspectorContext | null;
   actionCommand: WorkbenchDeepActionCommand;
+  onSelectLabTab?: (tab: WorkbenchLabTab) => void;
+  onActivateSections?: () => void;
   onChangeDriveMode: (mode: DriveMode) => void;
   onSelectModelFromArena: (modelId: ModelId) => void;
   onUpdateEnv: (patch: Partial<PhysicsEnvInput>) => void;
@@ -90,7 +103,7 @@ export interface WorkbenchDeepProps {
   onNotify: (message: string) => void;
 }
 
-export function WorkbenchDeep({
+export const WorkbenchDeep = memo(function WorkbenchDeep({
   config,
   spec,
   driveMode,
@@ -104,8 +117,12 @@ export function WorkbenchDeep({
   drawerOpen,
   compareOpen,
   inspectorOpen,
+  sectionsMounted = true,
+  activeLabTab = 'telemetry',
   stageContext,
   actionCommand,
+  onSelectLabTab,
+  onActivateSections,
   onChangeDriveMode,
   onSelectModelFromArena,
   onUpdateEnv,
@@ -223,20 +240,42 @@ export function WorkbenchDeep({
     return () => window.removeEventListener('keydown', onKey);
   }, [inspectorOpen, onCloseInspector]);
 
-  const routePlan = useMemo(() => planVietnamEvRoute(config, routeInput), [config, routeInput]);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const deferredRouteInput = useDeferredValue(routeInput);
+  const deferredTradeInInput = useDeferredValue(tradeInInput);
+  const deferredTcoUserPrefs = useDeferredValue(tcoUserPrefs);
+  const deferredLoanUserPrefs = useDeferredValue(loanUserPrefs);
+  const deferredFleetUserPrefs = useDeferredValue(fleetUserPrefs);
+  const deferredTaxShieldUserPrefs = useDeferredValue(taxShieldUserPrefs);
+
+  useEffect(() => {
+    const onBeforePrint = () => setIsPrinting(true);
+    const onAfterPrint = () => setIsPrinting(false);
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, []);
+
+  const routePlan = useMemo(
+    () => planVietnamEvRoute(config, deferredRouteInput),
+    [config, deferredRouteInput],
+  );
   const tradeIn = useMemo(
-    () => evaluateTradeIn(tradeInInput, spec.totalPriceVnd),
-    [tradeInInput, spec.totalPriceVnd],
+    () => evaluateTradeIn(deferredTradeInInput, spec.totalPriceVnd),
+    [deferredTradeInInput, spec.totalPriceVnd],
   );
 
   const tcoInput: TcoInput = useMemo(
     () => ({
-      ...tcoUserPrefs,
+      ...deferredTcoUserPrefs,
       petrolLPer100Km: spec.model.comparablePetrolLPer100Km,
       comparablePetrolPriceVnd: spec.model.comparablePetrolPriceVnd,
       evEnergyKwhPer100Km: physics.consumptionKwhPer100Km,
     }),
-    [tcoUserPrefs, spec.model, physics.consumptionKwhPer100Km],
+    [deferredTcoUserPrefs, spec.model, physics.consumptionKwhPer100Km],
   );
 
   const tco = useMemo(
@@ -246,26 +285,26 @@ export function WorkbenchDeep({
 
   const loanInput: AutoLoanInput = useMemo(
     () => ({
-      ...loanUserPrefs,
+      ...deferredLoanUserPrefs,
       vehiclePriceVnd: spec.totalPriceVnd,
       tradeInCreditVnd: tradeIn.appliedTradeInCreditVnd,
     }),
-    [loanUserPrefs, spec.totalPriceVnd, tradeIn.appliedTradeInCreditVnd],
+    [deferredLoanUserPrefs, spec.totalPriceVnd, tradeIn.appliedTradeInCreditVnd],
   );
 
   const loan = useMemo(() => computeAutoLoan(loanInput), [loanInput]);
 
   const fleetInput: FleetLeasingInput = useMemo(
     () => ({
-      fleetSize: fleetUserPrefs.fleetSize,
-      leaseTermMonths: fleetUserPrefs.leaseTermMonths,
-      annualKmPerVehicle: tcoUserPrefs.annualKm,
-      electricityVndPerKwh: tcoUserPrefs.electricityVndPerKwh,
-      petrolVndPerLiter: tcoUserPrefs.petrolVndPerLiter,
-      applyVnEvTaxExemption: tcoUserPrefs.applyVnEvTaxExemption,
-      registrationTaxRatePct: tcoUserPrefs.registrationTaxRatePct,
+      fleetSize: deferredFleetUserPrefs.fleetSize,
+      leaseTermMonths: deferredFleetUserPrefs.leaseTermMonths,
+      annualKmPerVehicle: deferredTcoUserPrefs.annualKm,
+      electricityVndPerKwh: deferredTcoUserPrefs.electricityVndPerKwh,
+      petrolVndPerLiter: deferredTcoUserPrefs.petrolVndPerLiter,
+      applyVnEvTaxExemption: deferredTcoUserPrefs.applyVnEvTaxExemption,
+      registrationTaxRatePct: deferredTcoUserPrefs.registrationTaxRatePct,
     }),
-    [fleetUserPrefs, tcoUserPrefs],
+    [deferredFleetUserPrefs, deferredTcoUserPrefs],
   );
 
   const fleet = useMemo(
@@ -275,17 +314,17 @@ export function WorkbenchDeep({
 
   const taxShieldInput: CorporateTaxShieldInput = useMemo(
     () => ({
-      fleetSize: fleetUserPrefs.fleetSize,
-      iceReferencePriceVnd: taxShieldUserPrefs.iceReferencePriceVnd,
-      annualKm: tcoUserPrefs.annualKm,
-      electricityVndPerKwh: tcoUserPrefs.electricityVndPerKwh,
-      petrolVndPerLiter: tcoUserPrefs.petrolVndPerLiter,
+      fleetSize: deferredFleetUserPrefs.fleetSize,
+      iceReferencePriceVnd: deferredTaxShieldUserPrefs.iceReferencePriceVnd,
+      annualKm: deferredTcoUserPrefs.annualKm,
+      electricityVndPerKwh: deferredTcoUserPrefs.electricityVndPerKwh,
+      petrolVndPerLiter: deferredTcoUserPrefs.petrolVndPerLiter,
       evEnergyKwhPer100Km: physics.consumptionKwhPer100Km,
-      applyVnEvTaxExemption: tcoUserPrefs.applyVnEvTaxExemption,
-      registrationTaxRatePct: tcoUserPrefs.registrationTaxRatePct,
-      corporateCitRatePct: taxShieldUserPrefs.corporateCitRatePct,
+      applyVnEvTaxExemption: deferredTcoUserPrefs.applyVnEvTaxExemption,
+      registrationTaxRatePct: deferredTcoUserPrefs.registrationTaxRatePct,
+      corporateCitRatePct: deferredTaxShieldUserPrefs.corporateCitRatePct,
     }),
-    [fleetUserPrefs.fleetSize, taxShieldUserPrefs, tcoUserPrefs, physics.consumptionKwhPer100Km],
+    [deferredFleetUserPrefs.fleetSize, deferredTaxShieldUserPrefs, deferredTcoUserPrefs, physics.consumptionKwhPer100Km],
   );
 
   const taxShield = useMemo(
@@ -321,117 +360,194 @@ export function WorkbenchDeep({
       triggerTextDownload(json, `${spec.buildCode}-velox-quote.json`, 'application/json;charset=utf-8');
       onNotify(`Exported ${spec.buildCode}-velox-quote.json`);
     } else if (actionCommand.kind === 'print') {
-      window.print();
+      setIsPrinting(true);
+      window.requestAnimationFrame(() => window.print());
     }
   }, [actionCommand, fleet, onNotify, physics, spec, tco]);
 
+  const labTabs: ReadonlyArray<{ id: WorkbenchLabTab; label: string }> = [
+    { id: 'telemetry', label: t.nav.ghostArena },
+    { id: 'launch', label: t.nav.launch },
+    { id: 'arena', label: t.nav.arena },
+    { id: 'physics', label: t.nav.physics },
+    { id: 'routes', label: t.nav.routes },
+    { id: 'finance', label: t.nav.finance },
+    { id: 'showroom', label: t.nav.showroom },
+  ];
+
   return (
     <>
-      <div className="no-print cv-auto">
-        <GhostTelemetryArena spec={spec} lang={lang} t={t} />
+      {sectionsMounted ? (
+        <div id="workbench-suite" className="no-print min-h-[1200px]">
+          <div className="border-b border-[var(--border)] bg-[var(--bg-subtle)]">
+            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <span className="font-mono-tech text-[11px] font-bold tracking-[0.14em] text-[var(--lime)] uppercase">
+                {lang === 'vi'
+                  ? 'PHÒNG LAB KỸ THUẬT 800V · CHỌN CHUYÊN ĐỀ'
+                  : '800V ENGINEERING WORKBENCH · ACTIVE MODULE'}
+              </span>
+              <div className="flex flex-wrap items-center gap-1" role="tablist">
+                {labTabs.map((tab) => {
+                  const active = activeLabTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => startTransition(() => onSelectLabTab?.(tab.id))}
+                      className={`rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[var(--cobalt-bright)] bg-[var(--cobalt)] text-white'
+                          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
 
-        <TrackTelemetryLab
-          spec={spec}
-          driveMode={driveMode}
-          onChangeDriveMode={onChangeDriveMode}
-          lang={lang}
-          t={t}
-        />
+          {activeLabTab === 'telemetry' && (
+            <>
+              <GhostTelemetryArena spec={spec} lang={lang} t={t} />
+              <TrackTelemetryLab
+                spec={spec}
+                driveMode={driveMode}
+                onChangeDriveMode={onChangeDriveMode}
+                lang={lang}
+                t={t}
+              />
+            </>
+          )}
 
-        <LaunchControlLab
-          spec={spec}
-          driveMode={driveMode}
-          onChangeDriveMode={onChangeDriveMode}
-          t={t}
-        />
+          {activeLabTab === 'launch' && (
+            <LaunchControlLab
+              spec={spec}
+              driveMode={driveMode}
+              onChangeDriveMode={onChangeDriveMode}
+              t={t}
+            />
+          )}
 
-        <SpecArenaSection
-          activeModelId={config.modelId}
-          lang={lang}
-          currency={currency}
-          t={t}
-          onSelectModel={onSelectModelFromArena}
-        />
+          {activeLabTab === 'arena' && (
+            <SpecArenaSection
+              activeModelId={config.modelId}
+              lang={lang}
+              currency={currency}
+              t={t}
+              onSelectModel={onSelectModelFromArena}
+            />
+          )}
 
-        <RangePhysicsLab
-          config={config}
-          spec={spec}
-          env={env}
-          physics={physics}
-          lang={lang}
-          t={t}
-          onUpdateEnv={onUpdateEnv}
-        />
+          {activeLabTab === 'physics' && (
+            <RangePhysicsLab
+              config={config}
+              spec={spec}
+              env={env}
+              physics={physics}
+              lang={lang}
+              t={t}
+              onUpdateEnv={onUpdateEnv}
+            />
+          )}
 
-        <RoutePlannerSection
-          spec={spec}
-          input={routeInput}
-          plan={routePlan}
-          lang={lang}
-          currency={currency}
-          t={t}
-          onUpdateInput={(patch) => setRouteInput((prev) => ({ ...prev, ...patch }))}
-        />
+          {activeLabTab === 'routes' && (
+            <RoutePlannerSection
+              spec={spec}
+              input={routeInput}
+              plan={routePlan}
+              lang={lang}
+              currency={currency}
+              t={t}
+              onUpdateInput={(patch) => setRouteInput((prev) => ({ ...prev, ...patch }))}
+            />
+          )}
 
-        <FinanceTcoSection
-          spec={spec}
-          tcoInput={tcoInput}
-          tco={tco}
-          tradeInInput={tradeInInput}
-          tradeIn={tradeIn}
-          loanInput={loanInput}
-          loan={loan}
-          fleetInput={fleetInput}
-          fleet={fleet}
-          taxShieldInput={taxShieldInput}
-          taxShield={taxShield}
-          lang={lang}
-          currency={currency}
-          t={t}
-          onUpdateTcoInput={(patch) =>
-            setTcoUserPrefs((prev) => ({
-              annualKm: patch.annualKm ?? prev.annualKm,
-              electricityVndPerKwh: patch.electricityVndPerKwh ?? prev.electricityVndPerKwh,
-              petrolVndPerLiter: patch.petrolVndPerLiter ?? prev.petrolVndPerLiter,
-              applyVnEvTaxExemption: patch.applyVnEvTaxExemption ?? prev.applyVnEvTaxExemption,
-              registrationTaxRatePct: patch.registrationTaxRatePct ?? prev.registrationTaxRatePct,
-            }))
-          }
-          onUpdateTradeInInput={(patch) => setTradeInInput((prev) => ({ ...prev, ...patch }))}
-          onUpdateLoanInput={(patch) =>
-            setLoanUserPrefs((prev) => ({
-              downPaymentPct: patch.downPaymentPct ?? prev.downPaymentPct,
-              termMonths: patch.termMonths ?? prev.termMonths,
-              annualInterestRatePct: patch.annualInterestRatePct ?? prev.annualInterestRatePct,
-            }))
-          }
-          onUpdateFleetInput={(patch) =>
-            setFleetUserPrefs((prev) => ({
-              fleetSize: patch.fleetSize ?? prev.fleetSize,
-              leaseTermMonths: patch.leaseTermMonths ?? prev.leaseTermMonths,
-            }))
-          }
-          onUpdateTaxShieldInput={(patch) =>
-            setTaxShieldUserPrefs((prev) => ({
-              corporateCitRatePct: patch.corporateCitRatePct ?? prev.corporateCitRatePct,
-              iceReferencePriceVnd: patch.iceReferencePriceVnd ?? prev.iceReferencePriceVnd,
-            }))
-          }
-          onExportQuoteJson={handleExportQuoteJson}
-          onExportFleetCsv={handleExportFleetCsv}
-        />
+          {activeLabTab === 'finance' && (
+            <FinanceTcoSection
+              spec={spec}
+              tcoInput={tcoInput}
+              tco={tco}
+              tradeInInput={tradeInInput}
+              tradeIn={tradeIn}
+              loanInput={loanInput}
+              loan={loan}
+              fleetInput={fleetInput}
+              fleet={fleet}
+              taxShieldInput={taxShieldInput}
+              taxShield={taxShield}
+              lang={lang}
+              currency={currency}
+              t={t}
+              onUpdateTcoInput={(patch) =>
+                setTcoUserPrefs((prev) => ({
+                  annualKm: patch.annualKm ?? prev.annualKm,
+                  electricityVndPerKwh: patch.electricityVndPerKwh ?? prev.electricityVndPerKwh,
+                  petrolVndPerLiter: patch.petrolVndPerLiter ?? prev.petrolVndPerLiter,
+                  applyVnEvTaxExemption: patch.applyVnEvTaxExemption ?? prev.applyVnEvTaxExemption,
+                  registrationTaxRatePct: patch.registrationTaxRatePct ?? prev.registrationTaxRatePct,
+                }))
+              }
+              onUpdateTradeInInput={(patch) => setTradeInInput((prev) => ({ ...prev, ...patch }))}
+              onUpdateLoanInput={(patch) =>
+                setLoanUserPrefs((prev) => ({
+                  downPaymentPct: patch.downPaymentPct ?? prev.downPaymentPct,
+                  termMonths: patch.termMonths ?? prev.termMonths,
+                  annualInterestRatePct: patch.annualInterestRatePct ?? prev.annualInterestRatePct,
+                }))
+              }
+              onUpdateFleetInput={(patch) =>
+                setFleetUserPrefs((prev) => ({
+                  fleetSize: patch.fleetSize ?? prev.fleetSize,
+                  leaseTermMonths: patch.leaseTermMonths ?? prev.leaseTermMonths,
+                }))
+              }
+              onUpdateTaxShieldInput={(patch) =>
+                setTaxShieldUserPrefs((prev) => ({
+                  corporateCitRatePct: patch.corporateCitRatePct ?? prev.corporateCitRatePct,
+                  iceReferencePriceVnd: patch.iceReferencePriceVnd ?? prev.iceReferencePriceVnd,
+                }))
+              }
+              onExportQuoteJson={handleExportQuoteJson}
+              onExportFleetCsv={handleExportFleetCsv}
+            />
+          )}
 
-        <ShowroomBookingSection
-          spec={spec}
-          bookings={bookings}
-          lang={lang}
-          currency={currency}
-          t={t}
-          onBookingCreated={onBookingCreated}
-          onPrintProForma={() => window.print()}
-          onNotify={onNotify}
-        />
-      </div>
+          {activeLabTab === 'showroom' && (
+            <ShowroomBookingSection
+              spec={spec}
+              bookings={bookings}
+              lang={lang}
+              currency={currency}
+              t={t}
+              onBookingCreated={onBookingCreated}
+              onPrintProForma={() => {
+                setIsPrinting(true);
+                window.requestAnimationFrame(() => window.print());
+              }}
+              onNotify={onNotify}
+            />
+          )}
+        </div>
+      ) : (
+        <section className="no-print flex min-h-[1200px] flex-col items-center justify-center gap-3 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-16 text-center">
+          <div className="font-mono-tech text-xs tracking-[0.16em] text-[var(--muted)] uppercase">
+            {lang === 'vi'
+              ? 'PHÒNG THÍ NGHIỆM KHÍ ĐỘNG HỌC, LỘ TRÌNH SẠC & TÀI CHÍNH TCO'
+              : '800V TELEMETRY ARENA, ROUTE PLANNER & TCO WORKBENCH'}
+          </div>
+          <button
+            type="button"
+            onClick={() => onActivateSections?.()}
+            className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 font-mono-tech text-xs font-semibold text-[var(--ink)] hover:border-[var(--cobalt-bright)] cursor-pointer"
+          >
+            {lang === 'vi' ? 'Mở Trọn Bộ Công Cụ Phân Tích' : 'Load Engineering Workbench'}
+          </button>
+        </section>
+      )}
 
       {drawerOpen && (
         <SavedBuildsDrawer
@@ -474,19 +590,21 @@ export function WorkbenchDeep({
         />
       )}
 
-      <SpecPrintSheet
-        spec={spec}
-        physics={physics}
-        routePlan={routePlan}
-        tradeIn={tradeIn}
-        tco={tco}
-        loan={loan}
-        latestBooking={bookings[0]}
-        lang={lang}
-        currency={currency}
-      />
+      {isPrinting && (
+        <SpecPrintSheet
+          spec={spec}
+          physics={physics}
+          routePlan={routePlan}
+          tradeIn={tradeIn}
+          tco={tco}
+          loan={loan}
+          latestBooking={bookings[0]}
+          lang={lang}
+          currency={currency}
+        />
+      )}
     </>
   );
-}
+});
 
 export default WorkbenchDeep;

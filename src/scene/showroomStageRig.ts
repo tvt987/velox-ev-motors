@@ -49,7 +49,20 @@ export function detectSwiftShader(renderer: THREE.WebGLRenderer): boolean {
     const rendererStr = dbg
       ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '')
       : String(gl.getParameter(gl.RENDERER) ?? '');
-    return /swiftshader|llvmpipe|software|microsoft basic render/i.test(rendererStr);
+    return /swiftshader|llvmpipe|softpipe|software|microsoft basic render/i.test(rendererStr);
+  } catch {
+    return false;
+  }
+}
+
+export function detectIntegratedGpu(renderer: THREE.WebGLRenderer): boolean {
+  try {
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererStr = dbg
+      ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '')
+      : String(gl.getParameter(gl.RENDERER) ?? '');
+    return /intel|iris|uhd|hd\s*graphics|vega|radeon\s+graphics|apple\s+m\d/i.test(rendererStr);
   } catch {
     return false;
   }

@@ -1,7 +1,7 @@
 import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfiguratorStudio } from './components/ConfiguratorStudio';
 import type { VeloxStageInspectorContext } from './components/VeloxStage3D';
-import type { WorkbenchDeepActionCommand } from './components/WorkbenchDeep';
+import type { WorkbenchDeepActionCommand, WorkbenchLabTab } from './components/WorkbenchDeep';
 import {
   IconBookmark,
   IconCheck,
@@ -111,6 +111,8 @@ export function App() {
   );
 
   const [workbenchActivated, setWorkbenchActivated] = useState<boolean>(IS_TEST_ENV);
+  const [workbenchSectionsMounted, setWorkbenchSectionsMounted] = useState<boolean>(IS_TEST_ENV);
+  const [activeLabTab, setActiveLabTab] = useState<WorkbenchLabTab>('telemetry');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -136,23 +138,52 @@ export function App() {
   const t = TRANSLATIONS[lang];
 
   const activateWorkbench = useCallback(() => {
+    startTransition(() => {
+      setWorkbenchActivated(true);
+      setWorkbenchSectionsMounted(true);
+    });
+  }, []);
+
+  const activateWorkbenchOverlayOnly = useCallback(() => {
     startTransition(() => setWorkbenchActivated(true));
   }, []);
 
-  // Wave 14 Anti-Lag: idle prefetch AFTER T=0 paint + post-scroll settle mount via startTransition
+  const selectWorkbenchNavHref = useCallback((href: string) => {
+    if (href === '#studio') return;
+    const hrefMap: Record<string, WorkbenchLabTab> = {
+      '#ghost-arena': 'telemetry',
+      '#launch-control': 'launch',
+      '#arena': 'arena',
+      '#physics': 'physics',
+      '#routes': 'routes',
+      '#finance': 'finance',
+      '#showroom': 'showroom',
+    };
+    const nextTab = hrefMap[href] ?? 'telemetry';
+    startTransition(() => {
+      setWorkbenchActivated(true);
+      setWorkbenchSectionsMounted(true);
+      setActiveLabTab(nextTab);
+    });
+    window.requestAnimationFrame(() => {
+      document.getElementById('workbench-suite')?.scrollIntoView({ behavior: 'auto' });
+    });
+  }, []);
+
+  // Wave 14/15 Anti-Lag: direct 1.4s post-T=0 prefetch + 280ms post-scroll settle mount via startTransition
   useEffect(() => {
-    if (workbenchActivated || IS_TEST_ENV) return;
+    if (workbenchSectionsMounted || IS_TEST_ENV) return;
     let settleTimer = 0;
     const mountSmooth = () => {
-      startTransition(() => setWorkbenchActivated(true));
+      startTransition(() => {
+        setWorkbenchActivated(true);
+        setWorkbenchSectionsMounted(true);
+      });
     };
 
     const prefetchTimer = window.setTimeout(() => {
-      const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-      const run = () => { void import('./components/WorkbenchDeep').catch(() => {}); };
-      if (ric) ric(run, { timeout: 2400 });
-      else run();
-    }, 1800);
+      void import('./components/WorkbenchDeep').catch(() => {});
+    }, 1400);
 
     const onScroll = () => {
       if (window.scrollY > 24) {
@@ -162,27 +193,12 @@ export function App() {
     };
     window.addEventListener('scroll', onScroll, { passive: true });
 
-    let io: IntersectionObserver | null = null;
-    if (typeof IntersectionObserver !== 'undefined' && workbenchSentinelRef.current) {
-      io = new IntersectionObserver(
-        (entries) => {
-          if (entries[0]?.isIntersecting) {
-            if (settleTimer) window.clearTimeout(settleTimer);
-            settleTimer = window.setTimeout(mountSmooth, 260);
-          }
-        },
-        { rootMargin: '60px' },
-      );
-      io.observe(workbenchSentinelRef.current);
-    }
-
     return () => {
       window.clearTimeout(prefetchTimer);
       if (settleTimer) window.clearTimeout(settleTimer);
       window.removeEventListener('scroll', onScroll);
-      io?.disconnect();
     };
-  }, [workbenchActivated]);
+  }, [workbenchSectionsMounted]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -325,8 +341,10 @@ export function App() {
 
   const triggerWorkbenchAction = useCallback(
     (kind: WorkbenchDeepActionCommand['kind']) => {
-      setWorkbenchActivated(true);
-      setActionCommand((prev) => ({ seq: prev.seq + 1, kind }));
+      startTransition(() => {
+        setWorkbenchActivated(true);
+        setActionCommand((prev) => ({ seq: prev.seq + 1, kind }));
+      });
     },
     [],
   );
@@ -338,10 +356,14 @@ export function App() {
 
   const scrollToShowroom = useCallback(() => {
     setMobileMenuOpen(false);
-    setWorkbenchActivated(true);
-    window.setTimeout(() => {
-      document.getElementById('showroom')?.scrollIntoView({ behavior: 'auto' });
-    }, 60);
+    startTransition(() => {
+      setWorkbenchActivated(true);
+      setWorkbenchSectionsMounted(true);
+      setActiveLabTab('showroom');
+    });
+    window.requestAnimationFrame(() => {
+      document.getElementById('workbench-suite')?.scrollIntoView({ behavior: 'auto' });
+    });
   }, []);
 
   const vaultTotalCount = savedBuilds.length + bookings.length;
@@ -400,8 +422,11 @@ export function App() {
               <a
                 key={item.href}
                 href={item.href}
-                onClick={() => {
-                  if (item.href !== '#studio') activateWorkbench();
+                onClick={(e) => {
+                  if (item.href !== '#studio') {
+                    e.preventDefault();
+                    selectWorkbenchNavHref(item.href);
+                  }
                 }}
                 className="whitespace-nowrap text-[10px] font-semibold tracking-wider text-[var(--ink-secondary)] uppercase transition-colors hover:text-[var(--ink)]"
               >
@@ -435,7 +460,7 @@ export function App() {
               type="button"
               data-testid="btn-open-saved"
               onClick={() => {
-                activateWorkbench();
+                activateWorkbenchOverlayOnly();
                 setDrawerOpen(true);
               }}
               className="hidden items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] sm:inline-flex cursor-pointer"
@@ -577,9 +602,12 @@ export function App() {
                 <a
                   key={item.href}
                   href={item.href}
-                  onClick={() => {
+                  onClick={(e) => {
                     setMobileMenuOpen(false);
-                    if (item.href !== '#studio') activateWorkbench();
+                    if (item.href !== '#studio') {
+                      e.preventDefault();
+                      selectWorkbenchNavHref(item.href);
+                    }
                   }}
                   className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-hover)]"
                 >
@@ -614,7 +642,7 @@ export function App() {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  activateWorkbench();
+                  activateWorkbenchOverlayOnly();
                   setDrawerOpen(true);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)] cursor-pointer"
@@ -641,7 +669,7 @@ export function App() {
             t={t}
             inspectorOpen={inspectorOpen}
             onToggleInspector={() => {
-              activateWorkbench();
+              activateWorkbenchOverlayOnly();
               setInspectorOpen((prev) => !prev);
             }}
             onStageContextReady={setStageContext}
@@ -649,7 +677,7 @@ export function App() {
             onChangeDriveMode={setDriveMode}
             onSaveBuild={handleSaveBuild}
             onOpenCompare={() => {
-              activateWorkbench();
+              activateWorkbenchOverlayOnly();
               setCompareOpen(true);
             }}
             onNotify={notify}
@@ -689,8 +717,12 @@ export function App() {
                 drawerOpen={drawerOpen}
                 compareOpen={compareOpen}
                 inspectorOpen={inspectorOpen}
+                sectionsMounted={workbenchSectionsMounted}
+                activeLabTab={activeLabTab}
                 stageContext={stageContext}
                 actionCommand={actionCommand}
+                onSelectLabTab={setActiveLabTab}
+                onActivateSections={activateWorkbench}
                 onChangeDriveMode={setDriveMode}
                 onSelectModelFromArena={handleSelectModelFromArena}
                 onUpdateEnv={handleUpdateEnv}
@@ -707,7 +739,7 @@ export function App() {
               />
             </Suspense>
           ) : (
-            <section className="no-print flex min-h-[720px] flex-col items-center justify-center gap-3 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-16 text-center">
+            <section className="no-print flex min-h-[1200px] flex-col items-center justify-center gap-3 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-16 text-center">
               <div className="font-mono-tech text-xs tracking-[0.16em] text-[var(--muted)] uppercase">
                 {lang === 'vi'
                   ? 'PHÒNG THÍ NGHIỆM KHÍ ĐỘNG HỌC, LỘ TRÌNH SẠC & TÀI CHÍNH TCO'
