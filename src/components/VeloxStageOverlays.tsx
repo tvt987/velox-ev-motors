@@ -3,6 +3,11 @@ import {
   DRIVE_GHOST_RIVAL_LIST,
   DRIVE_GHOST_RIVALS,
 } from '../engines/drivePhysicsEngine';
+import {
+  getPitCrewPhaseSpec,
+  PIT_CREW_PHASES,
+  type PitCrewPhaseId,
+} from '../engines/pitCrewActivityDirector';
 import type {
   CabinAmbientId,
   DriveCameraMode,
@@ -12,13 +17,16 @@ import type {
   Language,
 } from '../types/velox';
 import {
+  IconAeroWind,
   IconBolt,
   IconChevronLeft,
   IconChevronRight,
   IconCockpitView,
   IconFlagCheckered,
+  IconGauge,
   IconGullwingDoor,
   IconHeadlight,
+  IconOrbit,
   IconReset,
   IconVolumeOff,
   IconVolumeOn,
@@ -877,6 +885,122 @@ export function CockpitOsDeck({
             <IconVolumeOff className="h-3.5 w-3.5" />
           )}
           <span>Synth</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface PitLaneScenarioBarProps {
+  lang: Language;
+  activePhase: PitCrewPhaseId;
+  autoCycle: boolean;
+  onSelectPhase: (phase: PitCrewPhaseId) => void;
+  onToggleAutoCycle: () => void;
+}
+
+function renderPhaseIcon(phase: PitCrewPhaseId) {
+  switch (phase) {
+    case 'engineer-brief':
+      return <IconGauge className="h-3 w-3 shrink-0" />;
+    case 'pit-stop':
+      return <IconBolt className="h-3 w-3 shrink-0" />;
+    case 'aero-tunnel':
+      return <IconAeroWind className="h-3 w-3 shrink-0" />;
+    case 'launch-mode':
+      return <IconFlagCheckered className="h-3 w-3 shrink-0" />;
+  }
+}
+
+export function PitLaneScenarioBar({
+  lang,
+  activePhase,
+  autoCycle,
+  onSelectPhase,
+  onToggleAutoCycle,
+}: PitLaneScenarioBarProps) {
+  const activeSpec = getPitCrewPhaseSpec(activePhase);
+
+  return (
+    <div
+      data-testid="pit-lane-scenario-bar"
+      className="pointer-events-none absolute inset-x-2 bottom-2.5 z-20 flex justify-center sm:inset-x-3"
+    >
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-700/85 bg-[#050914]/92 px-2 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.68)] sm:gap-1.5 sm:px-2.5"
+      >
+        <div className="hidden items-center gap-1.5 border-r border-slate-700/80 pr-2 xl:flex">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{
+              backgroundColor: activeSpec.accentHex,
+              boxShadow: `0 0 8px ${activeSpec.accentHex}`,
+            }}
+          />
+          <span className="font-mono-tech text-[9px] font-bold tracking-[0.14em] text-slate-300 uppercase">
+            {lang === 'vi' ? 'ĐƯỜNG PIT' : 'PIT LANE'}
+          </span>
+          <span
+            data-testid="pit-lane-phase-badge"
+            className="rounded border border-slate-700/90 bg-slate-900/95 px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold tracking-wider uppercase"
+            style={{ color: activeSpec.accentHex }}
+          >
+            {lang === 'vi' ? activeSpec.badgeVi : activeSpec.badgeEn}
+          </span>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center justify-center gap-1"
+          role="group"
+          aria-label={lang === 'vi' ? 'Kịch bản đội Pit Lane' : 'Pit Lane Living Scenarios'}
+        >
+          {PIT_CREW_PHASES.map((phase) => {
+            const active = activePhase === phase.id;
+            const activeClass =
+              phase.id === 'pit-stop'
+                ? 'border-emerald-400/90 bg-emerald-500/25 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.28)]'
+                : phase.id === 'launch-mode'
+                  ? 'border-lime-400/90 bg-lime-500/25 text-lime-100 shadow-[0_0_12px_rgba(132,204,22,0.28)]'
+                  : 'border-cyan-400/90 bg-cyan-500/25 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.28)]';
+
+            return (
+              <button
+                key={phase.id}
+                type="button"
+                data-testid={`pit-phase-${phase.id}`}
+                aria-pressed={active}
+                onClick={() => onSelectPhase(phase.id)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono-tech text-[9px] font-semibold tracking-wide transition-colors cursor-pointer sm:px-2.5 sm:text-[10px] ${
+                  active
+                    ? activeClass
+                    : 'border-slate-700/80 bg-slate-900/85 text-slate-300 hover:border-slate-500 hover:text-white'
+                }`}
+              >
+                {renderPhaseIcon(phase.id)}
+                <span className="whitespace-nowrap">
+                  {lang === 'vi' ? phase.labelVi : phase.labelEn}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          data-testid="pit-phase-autocycle"
+          aria-pressed={autoCycle}
+          onClick={onToggleAutoCycle}
+          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono-tech text-[9px] font-semibold tracking-wide transition-colors cursor-pointer sm:text-[10px] ${
+            autoCycle
+              ? 'border-sky-400/80 bg-sky-500/20 text-sky-200'
+              : 'border-slate-700/80 bg-slate-900/85 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+          }`}
+        >
+          <IconOrbit className="h-3 w-3 shrink-0" />
+          <span className="whitespace-nowrap">
+            {lang === 'vi' ? 'Tự Động' : 'Auto-Cycle'}
+          </span>
         </button>
       </div>
     </div>

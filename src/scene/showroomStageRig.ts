@@ -86,11 +86,11 @@ export function buildShowroomStageRig(
   const shadowMapDim = isSwiftShader ? 512 : 1024;
   keyLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
   keyLight.shadow.camera.near = 1.5;
-  keyLight.shadow.camera.far = 22;
-  keyLight.shadow.camera.left = -4.2;
-  keyLight.shadow.camera.right = 4.2;
-  keyLight.shadow.camera.top = 3.2;
-  keyLight.shadow.camera.bottom = -3.2;
+  keyLight.shadow.camera.far = 24;
+  keyLight.shadow.camera.left = -5.2;
+  keyLight.shadow.camera.right = 5.2;
+  keyLight.shadow.camera.top = 4.2;
+  keyLight.shadow.camera.bottom = -4.2;
   keyLight.shadow.bias = -0.0005;
   keyLight.shadow.normalBias = 0.02;
   scene.add(keyLight);
