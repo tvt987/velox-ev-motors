@@ -8,6 +8,10 @@ import {
   PIT_CREW_PHASES,
   type PitCrewPhaseId,
 } from '../engines/pitCrewActivityDirector';
+import {
+  getGuidedTourStopSpec,
+  GUIDED_TOUR_STOPS,
+} from '../engines/guidedTourDirector';
 import type {
   CabinAmbientId,
   DriveCameraMode,
@@ -19,8 +23,10 @@ import type {
 import {
   IconAeroWind,
   IconBolt,
+  IconCameraTour,
   IconChevronLeft,
   IconChevronRight,
+  IconClose,
   IconCockpitView,
   IconFlagCheckered,
   IconGauge,
@@ -1001,6 +1007,88 @@ export function PitLaneScenarioBar({
           <span className="whitespace-nowrap">
             {lang === 'vi' ? 'Tự Động' : 'Auto-Cycle'}
           </span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface GuidedTourOverlayProps {
+  lang: Language;
+  activeStopIndex: number;
+  onSelectStop: (index: number) => void;
+  onStopTour: () => void;
+}
+
+export function GuidedTourOverlay({
+  lang,
+  activeStopIndex,
+  onSelectStop,
+  onStopTour,
+}: GuidedTourOverlayProps) {
+  const activeStop = getGuidedTourStopSpec(activeStopIndex);
+
+  return (
+    <div
+      data-testid="guided-tour-hud"
+      className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-20 flex justify-start sm:top-3 sm:left-3"
+    >
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-cyan-400/60 bg-[#050914]/94 px-2.5 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.68)]"
+      >
+        <div className="flex items-center gap-1.5 pr-1">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{
+              backgroundColor: activeStop.accentHex,
+              boxShadow: `0 0 8px ${activeStop.accentHex}`,
+            }}
+          />
+          <IconCameraTour className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+          <span
+            data-testid="guided-tour-stop-badge"
+            className="font-mono-tech text-[10px] font-bold tracking-wider text-slate-100 uppercase"
+          >
+            {lang === 'vi' ? activeStop.badgeVi : activeStop.badgeEn}
+          </span>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center gap-1 border-l border-slate-700/80 pl-1.5"
+          role="group"
+          aria-label={lang === 'vi' ? 'Các điểm dừng tham quan 3D' : 'Guided 3D camera tour stops'}
+        >
+          {GUIDED_TOUR_STOPS.map((stop) => {
+            const isCurrent = stop.index === activeStop.index;
+            return (
+              <button
+                key={stop.id}
+                type="button"
+                data-testid={`guided-tour-stop-${stop.id}`}
+                aria-pressed={isCurrent}
+                onClick={() => onSelectStop(stop.index)}
+                className={`rounded border px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold transition-colors cursor-pointer sm:text-[10px] ${
+                  isCurrent
+                    ? 'border-lime-400/90 bg-lime-500/25 text-lime-100'
+                    : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-cyan-400/70 hover:text-white'
+                }`}
+              >
+                {stop.index + 1}. {lang === 'vi' ? stop.shortVi : stop.shortEn}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          data-testid="guided-tour-exit"
+          onClick={onStopTour}
+          aria-label={lang === 'vi' ? 'Dừng tham quan' : 'Stop guided tour'}
+          className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900/90 px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-slate-300 transition-colors hover:border-rose-400/70 hover:text-white cursor-pointer"
+        >
+          <IconClose className="h-3 w-3" />
+          <span className="hidden sm:inline">{lang === 'vi' ? 'Dừng' : 'Exit'}</span>
         </button>
       </div>
     </div>

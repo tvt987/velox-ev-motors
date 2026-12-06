@@ -1,4 +1,4 @@
-import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfiguratorStudio } from './components/ConfiguratorStudio';
 import type { VeloxStageInspectorContext } from './components/VeloxStage3D';
 import type { WorkbenchDeepActionCommand, WorkbenchLabTab } from './components/WorkbenchDeep';
@@ -117,6 +117,7 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [docsRequested, setDocsRequested] = useState(false);
   const [stageContext, setStageContext] = useState<VeloxStageInspectorContext | null>(null);
   const [actionCommand, setActionCommand] = useState<WorkbenchDeepActionCommand>({
     seq: 0,
@@ -171,7 +172,7 @@ export function App() {
     });
   }, []);
 
-  // Wave 14/15 Anti-Lag: direct 1.4s post-T=0 prefetch + 280ms post-scroll settle mount via startTransition
+  // Wave 19A Anti-Lag: strictly defer WorkbenchDeep until user scrolls or activates a lab/drawer
   useEffect(() => {
     if (workbenchSectionsMounted || IS_TEST_ENV) return;
     let settleTimer = 0;
@@ -182,20 +183,15 @@ export function App() {
       });
     };
 
-    const prefetchTimer = window.setTimeout(() => {
-      void import('./components/WorkbenchDeep').catch(() => {});
-    }, 1400);
-
     const onScroll = () => {
       if (window.scrollY > 24) {
         if (settleTimer) window.clearTimeout(settleTimer);
-        settleTimer = window.setTimeout(mountSmooth, 280);
+        settleTimer = window.setTimeout(mountSmooth, 240);
       }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
 
     return () => {
-      window.clearTimeout(prefetchTimer);
       if (settleTimer) window.clearTimeout(settleTimer);
       window.removeEventListener('scroll', onScroll);
     };
@@ -292,11 +288,14 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [driveModeActive, shortcutsOpen]);
 
+  const deferredEnv = useDeferredValue(env);
   const spec = useMemo(() => computeBuildSpec(config), [config]);
-  const physics = useMemo(() => simulateRealWorldRange(config, env), [config, env]);
+  const physics = useMemo(() => simulateRealWorldRange(config, deferredEnv), [config, deferredEnv]);
 
   const handleUpdateConfig = useCallback((patch: Partial<BuildConfig>) => {
-    setConfig((prev) => ({ ...prev, ...patch }));
+    startTransition(() => {
+      setConfig((prev) => ({ ...prev, ...patch }));
+    });
   }, []);
 
   const handleUpdateEnv = useCallback((patch: Partial<PhysicsEnvInput>) => {
@@ -438,9 +437,63 @@ export function App() {
 
           {/* Right Controls */}
           <div className="flex shrink-0 items-center gap-1.5">
-            <Suspense fallback={null}>
-              <ProjectDocsDrawer lang={lang} />
-            </Suspense>
+            {docsRequested ? (
+              <Suspense
+                fallback={
+                  <button
+                    type="button"
+                    data-testid="project-docs-launcher"
+                    aria-haspopup="dialog"
+                    aria-expanded="true"
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--lime)]/65 bg-[var(--lime-soft)] px-2 py-1 font-mono-tech text-[10px] font-bold text-[var(--lime)] cursor-pointer"
+                  >
+                    <span className="whitespace-nowrap">{lang === 'vi' ? 'Tài Liệu' : 'Docs'}</span>
+                  </button>
+                }
+              >
+                <ProjectDocsDrawer lang={lang} defaultOpen />
+              </Suspense>
+            ) : (
+              <button
+                type="button"
+                data-testid="project-docs-launcher"
+                aria-haspopup="dialog"
+                aria-expanded={false}
+                onMouseEnter={() => {
+                  void import('./components/ProjectDocsDrawer').catch(() => {});
+                }}
+                onFocus={() => {
+                  void import('./components/ProjectDocsDrawer').catch(() => {});
+                }}
+                onClick={() => {
+                  window.dispatchEvent(
+                    new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: true } }),
+                  );
+                  setDocsRequested(true);
+                }}
+                title={
+                  lang === 'vi'
+                    ? 'Mở Tài Liệu & Kiến Trúc Dự Án (4 tài liệu)'
+                    : 'Open Project Docs & Engineering Dossier (4 docs)'
+                }
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--lime)]/65 bg-[var(--lime-soft)] px-2 py-1 font-mono-tech text-[10px] font-bold text-[var(--lime)] transition-colors hover:border-[var(--lime)] hover:bg-[var(--lime)] hover:text-[#090b0f] cursor-pointer"
+              >
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.65"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className="h-3 w-3 shrink-0"
+                >
+                  <path d="M4 3.5h5.2c1.2 0 2 .6 2.3 1.5.3-.9 1.1-1.5 2.3-1.5H16v12.5h-2.4c-1.1 0-1.9.4-2.1 1-.2-.6-1-1-2.1-1H4V3.5Z" />
+                  <path d="M11.5 5v12" />
+                </svg>
+                <span className="whitespace-nowrap">{lang === 'vi' ? 'Tài Liệu' : 'Docs'}</span>
+              </button>
+            )}
 
             <button
               type="button"

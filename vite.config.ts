@@ -2,49 +2,21 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const WORKBENCH_DEEP_TOKENS = [
-  '/src/components/WorkbenchDeep',
-  '/src/components/GhostTelemetryArena',
-  '/src/components/TrackTelemetryLab',
-  '/src/components/LaunchControlLab',
-  '/src/components/SpecArenaSection',
-  '/src/components/RangePhysicsLab',
-  '/src/components/RoutePlannerSection',
-  '/src/components/FinanceTcoSection',
-  '/src/components/ShowroomBookingSection',
-  '/src/components/SavedBuildsDrawer',
-  '/src/components/BuildCompareModal',
-  '/src/components/SpecPrintSheet',
-  '/src/components/EvStudioBlueprint',
-  '/src/components/VietQrDisplay',
-  '/src/components/QrSvg',
-  '/src/engines/buildPosterEngine',
-  '/src/engines/routePlannerEngine',
-  '/src/engines/tradeInEngine',
-  '/src/engines/fleetLeasingEngine',
-  '/src/engines/corporateTaxShieldEngine',
-  '/src/engines/bookingEngine',
-  '/src/engines/vietQr',
-  '/src/utils/liveShaderMaterialInspector',
-  '/src/utils/fileExport',
-  '/node_modules/qrcode/',
-];
-
-const STAGE_3D_TOKENS = [
-  '/src/components/ConfiguratorStudio',
-  '/src/components/VeloxStage3D',
-  '/src/components/VeloxStageOverlays',
-  '/src/components/Icons',
-  '/src/scene/',
-  '/src/data/',
-  '/src/engines/evPhysics',
-  '/src/engines/launchControl',
-  '/src/engines/drivePhysicsEngine',
-  '/src/engines/evHarmonicSynth',
-  '/src/engines/buildShareUrl',
-  '/src/utils/studioMotion',
-  '/src/utils/clientPerfTelemetryGuard',
-];
+export const LAZY_PRELOAD_EXCLUDES = [
+  'three',
+  'stage-3d',
+  'VeloxStage3D',
+  'pit-crew',
+  'livingPitCrewActors',
+  'drive-track',
+  'driveTrackEnvironment',
+  'workbench-deep',
+  'WorkbenchDeep',
+  'project-docs',
+  'ProjectDocsDrawer',
+  'EvStudioBlueprint',
+  'buildPosterEngine',
+] as const;
 
 export default defineConfig({
   base: './',
@@ -53,8 +25,17 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 650,
     modulePreload: {
-      resolveDependencies(_filename, deps) {
-        return deps.filter((dep) => !dep.includes('workbench-deep'));
+      resolveDependencies(filename, deps) {
+        if (filename.includes('VeloxStage3D')) {
+          return deps.filter(
+            (dep) =>
+              dep.includes('three') ||
+              !LAZY_PRELOAD_EXCLUDES.some((tok) => dep.includes(tok)),
+          );
+        }
+        return deps.filter(
+          (dep) => !LAZY_PRELOAD_EXCLUDES.some((tok) => dep.includes(tok)),
+        );
       },
     },
     rollupOptions: {
@@ -71,15 +52,11 @@ export default defineConfig({
           ) {
             return 'react';
           }
-          for (const tok of WORKBENCH_DEEP_TOKENS) {
-            if (id.includes(tok)) {
-              return 'workbench-deep';
-            }
+          if (id.includes('/src/components/ProjectDocsDrawer') || id.includes('/docs/')) {
+            return 'project-docs';
           }
-          for (const tok of STAGE_3D_TOKENS) {
-            if (id.includes(tok)) {
-              return 'stage-3d';
-            }
+          if (id.includes('/node_modules/qrcode/')) {
+            return 'workbench-deep';
           }
           return undefined;
         },

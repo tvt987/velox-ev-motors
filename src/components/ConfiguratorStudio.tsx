@@ -1,4 +1,4 @@
-import { memo, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TranslationDict } from '../data/i18n';
 import {
   AERO_PACKAGE_LIST,
@@ -23,11 +23,12 @@ import type {
   LightingEnv,
   ThemeMode,
 } from '../types/velox';
-import VeloxStage3D, { type VeloxStageInspectorContext } from './VeloxStage3D';
+import type { VeloxStageInspectorContext } from './VeloxStage3D';
 import {
   IconAeroWind,
   IconBookmark,
   IconBrakeCaliper,
+  IconCameraTour,
   IconCarbonAero,
   IconCheck,
   IconCompare,
@@ -44,6 +45,8 @@ import {
   IconSteeringWheel,
   IconXray,
 } from './Icons';
+
+const VeloxStage3D = lazy(() => import('./VeloxStage3D'));
 
 interface ConfiguratorStudioProps {
   config: BuildConfig;
@@ -99,6 +102,7 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
   onDriveModeActiveChange,
 }: ConfiguratorStudioProps) {
   const [driveModeActive, setDriveModeActive] = useState(false);
+  const [guidedTourActive, setGuidedTourActive] = useState(false);
   const [hotspotsEnabled, setHotspotsEnabled] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
   const [autoRotate, setAutoRotate] = useState(true);
@@ -174,6 +178,7 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
 
   const handleSelectCameraPreset = (presetId: CameraPreset) => {
     setDriveModeActive(false);
+    setGuidedTourActive(false);
     setCameraPreset(presetId);
     setAutoRotate(false);
     if (presetId === 'gullwing') {
@@ -184,9 +189,23 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
     }
   };
 
+  const handleToggleGuidedTour = useCallback(() => {
+    setGuidedTourActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setDriveModeActive(false);
+        setXrayMode(false);
+        setAutoRotate(false);
+        setCameraPreset('hero');
+      }
+      return next;
+    });
+  }, []);
+
   // Persistent Single-Canvas Stage Modes (canvasStayedMountedAll === true!)
   const handleSelectShowroomAtelier = useCallback(() => {
     setDriveModeActive(false);
+    setGuidedTourActive(false);
     setLightingEnv('obsidian');
     setXrayMode(false);
     setWindTunnelOn(false);
@@ -217,6 +236,7 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
 
   const handleSelectCutaway800V = useCallback(() => {
     setDriveModeActive(false);
+    setGuidedTourActive(false);
     setOpenDoors(false);
     setXrayMode((prev) => {
       const next = !prev;
@@ -230,6 +250,7 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
     setDriveModeActive((prev) => {
       const next = !prev;
       if (next) {
+        setGuidedTourActive(false);
         setXrayMode(false);
         setOpenDoors(false);
         setWindTunnelOn(false);
@@ -264,12 +285,14 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
 
   useEffect(() => {
     if (toggleOrbitSeq <= 0) return;
+    setGuidedTourActive(false);
     setAutoRotate((prev) => !prev);
   }, [toggleOrbitSeq]);
 
   useEffect(() => {
     if (resetCameraSeq <= 0) return;
     if (!driveModeActive) {
+      setGuidedTourActive(false);
       setCameraPreset('hero');
       setXrayMode(false);
       setOpenDoors(false);
@@ -277,6 +300,7 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
   }, [resetCameraSeq, driveModeActive]);
 
   const handleHotspotAction = useCallback((id: HotspotId) => {
+    setGuidedTourActive(false);
     setAutoRotate(false);
     switch (id) {
       case 'doors':
@@ -541,12 +565,14 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
                     lightingEnv={lightingEnv}
                     driveModeActive={driveModeActive}
                     hotspotsEnabled={hotspotsEnabled}
+                    guidedTourActive={guidedTourActive}
                     resetSignal={resetCameraSeq}
                     zoomDeltaSeq={zoomDeltaSeq}
                     fpsHudRef={fpsSpanRef}
                     onStageContextReady={onStageContextReady}
                     onHotspotAction={handleHotspotAction}
                     onChangeDriveMode={onChangeDriveMode}
+                    onGuidedTourActiveChange={setGuidedTourActive}
                     onToggleHeadlights={() => setHeadlightsOn((prev) => !prev)}
                     onToggleDoors={() => setOpenDoors((prev) => !prev)}
                     onCaptureReady={handleCaptureReady}
@@ -681,9 +707,27 @@ export const ConfiguratorStudio = memo(function ConfiguratorStudio({
 
                         <button
                           type="button"
+                          data-testid="toggle-guided-tour"
+                          aria-pressed={guidedTourActive}
+                          onClick={handleToggleGuidedTour}
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono-tech text-[10px] font-semibold transition-colors cursor-pointer ${
+                            guidedTourActive
+                              ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100'
+                              : 'border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:border-cyan-400/60 hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <IconCameraTour className="h-3 w-3 shrink-0" />
+                          <span>{lang === 'vi' ? 'Tham Quan' : 'Tour'}</span>
+                        </button>
+
+                        <button
+                          type="button"
                           data-testid="toggle-autorotate"
                           aria-pressed={autoRotate}
-                          onClick={() => setAutoRotate((prev) => !prev)}
+                          onClick={() => {
+                            setGuidedTourActive(false);
+                            setAutoRotate((prev) => !prev);
+                          }}
                           className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono-tech text-[10px] font-medium transition-colors cursor-pointer ${
                             autoRotate
                               ? 'border-[var(--lime)] bg-[var(--lime-soft)] text-[var(--lime)]'

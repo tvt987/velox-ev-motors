@@ -39,6 +39,8 @@ export interface DynamicCarRefs {
   discMat: THREE.MeshStandardMaterial;
   caliperMat: THREE.MeshStandardMaterial;
   baseCaliperEmissive: number;
+  interiorMat: THREE.MeshStandardMaterial;
+  interiorAccentMat: THREE.MeshStandardMaterial;
   cabinAmbientMat: THREE.MeshStandardMaterial;
   yokeGroup: THREE.Group;
   headlightBeamGroup: THREE.Group;
@@ -1606,6 +1608,8 @@ export function buildVeloxHypercarGroup(
       discMat,
       caliperMat,
       baseCaliperEmissive,
+      interiorMat,
+      interiorAccentMat,
       cabinAmbientMat: cyanAmbientMat,
       yokeGroup,
       headlightBeamGroup,

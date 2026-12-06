@@ -460,3 +460,13 @@ export function IconChevronRight(props: IconProps) {
     </svg>
   );
 }
+
+export function IconCameraTour(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="2.5" y="5.5" width="10.5" height="9" rx="1.6" />
+      <path d="M13 8.4L17.5 6.2V13.8L13 11.6" />
+      <circle cx="7.7" cy="10" r="1.6" />
+    </svg>
+  );
+}

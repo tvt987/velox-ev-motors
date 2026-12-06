@@ -400,12 +400,14 @@ function IconCloseX({ className }: { className?: string }) {
 
 export interface ProjectDocsDrawerProps {
   lang?: Language;
+  defaultOpen?: boolean;
 }
 
 export const ProjectDocsDrawer = memo(function ProjectDocsDrawer({
   lang = 'en',
+  defaultOpen = false,
 }: ProjectDocsDrawerProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(Boolean(defaultOpen));
   const [activeTab, setActiveTab] = useState(0);
   const [copied, setCopied] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);

@@ -15,6 +15,8 @@ export class EvHarmonicSynth {
   private subOsc: OscillatorNode | null = null;
   private active = false;
   private muted = false;
+  private externalPaused = false;
+  private lastGainLevel = 0.085;
 
   public isSupported(): boolean {
     if (typeof window === 'undefined') return false;
@@ -22,8 +24,16 @@ export class EvHarmonicSynth {
     return Boolean(window.AudioContext || win.webkitAudioContext);
   }
 
+  public isActive(): boolean {
+    return this.active;
+  }
+
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public isExternalPaused(): boolean {
+    return this.externalPaused;
   }
 
   public setMuted(muted: boolean): void {
@@ -31,7 +41,46 @@ export class EvHarmonicSynth {
     if (this.masterGain && this.ctx) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.08, now, 0.05);
+      const target = muted || this.externalPaused ? 0.0001 : this.lastGainLevel;
+      this.masterGain.gain.setTargetAtTime(target, now, 0.05);
+    }
+  }
+
+  /**
+   * Synchronize audio engine with background WebGL pause lifecycle
+   * (`tvt:pause-bg-webgl`, `document.hidden`, Docs drawer open, or offscreen viewport).
+   */
+  public setExternalPaused(paused: boolean): void {
+    const next = Boolean(paused);
+    if (this.externalPaused === next) return;
+    this.externalPaused = next;
+
+    if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      if (next) {
+        if (this.masterGain) {
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(0.0001, now, 0.03);
+        }
+        if (this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+          void this.ctx.suspend().catch(() => {
+            // Safe no-op in restricted browser/headless contexts
+          });
+        }
+      } else if (this.active && !this.muted) {
+        if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+          void this.ctx.resume().catch(() => {
+            // Ignore autoplay restriction errors gracefully
+          });
+        }
+        if (this.masterGain) {
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(this.lastGainLevel, now, 0.05);
+        }
+      }
+    } catch {
+      // Safe no-op
     }
   }
 
@@ -69,8 +118,11 @@ export class EvHarmonicSynth {
       filter.Q.setValueAtTime(2.6, now);
 
       const masterGain = ctx.createGain();
+      const initialGain = this.externalPaused ? 0.0001 : this.lastGainLevel;
       masterGain.gain.setValueAtTime(0.0001, now);
-      masterGain.gain.linearRampToValueAtTime(0.085, now + 0.14);
+      if (!this.externalPaused) {
+        masterGain.gain.linearRampToValueAtTime(initialGain, now + 0.14);
+      }
 
       const fundamentalOsc = ctx.createOscillator();
       fundamentalOsc.type = 'sine';
@@ -132,9 +184,12 @@ export class EvHarmonicSynth {
       this.subOsc.frequency.setTargetAtTime(subFreq, now, 0.05);
       this.filter.frequency.setTargetAtTime(cutoffHz, now, 0.04);
 
-      if (this.masterGain && !this.muted) {
+      if (this.masterGain) {
         const gainLevel = Math.min(0.11, 0.045 + normSpeed * 0.04 + normG * 0.025);
-        this.masterGain.gain.setTargetAtTime(gainLevel, now, 0.05);
+        this.lastGainLevel = gainLevel;
+        if (!this.muted && !this.externalPaused) {
+          this.masterGain.gain.setTargetAtTime(gainLevel, now, 0.05);
+        }
       }
     } catch {
       // Safe no-op

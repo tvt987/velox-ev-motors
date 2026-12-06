@@ -3,6 +3,7 @@ import {
   memo,
   Suspense,
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -30,6 +31,16 @@ import {
 } from '../engines/drivePhysicsEngine';
 import { EvHarmonicSynth } from '../engines/evHarmonicSynth';
 import {
+  createInitialGuidedTourState,
+  jumpToGuidedTourStop,
+  sampleGuidedTourPose,
+  startGuidedTour,
+  stepGuidedTour,
+  stopGuidedTour,
+  type GuidedTourPoseSample,
+  type GuidedTourState,
+} from '../engines/guidedTourDirector';
+import {
   createInitialPitCrewState,
   getPitCrewChoreographyTargets,
   selectPitCrewPhase,
@@ -42,10 +53,7 @@ import {
   createCockpitOledController,
   type CockpitOledController,
 } from '../scene/cockpitOledTexture';
-import {
-  createDriveTrackEnvironment,
-  type DriveTrackController,
-} from '../scene/driveTrackEnvironment';
+import type { DriveTrackController } from '../scene/driveTrackEnvironment';
 import {
   buildVeloxHypercarGroup,
   createBrakeRotorTexture,
@@ -57,9 +65,9 @@ import {
   createSoftContactShadowTexture,
   getHypercarSculptMetrics,
 } from '../scene/hypercarSculpt';
-import {
-  createLivingPitCrewSystem,
-  type LivingPitCrewController,
+import type {
+  LivingPitCrewController,
+  LivingPitCrewFrameEffect,
 } from '../scene/livingPitCrewActors';
 import {
   applyShowroomLightingEnv,
@@ -71,6 +79,7 @@ import {
   type SceneInspectionSummary,
 } from '../scene/showroomStageRig';
 import {
+  applyPaintToCarMaterial,
   createVeloxPbrTexturePack,
   type VeloxPbrTexturePack,
 } from '../scene/veloxBespokeShaders';
@@ -85,12 +94,14 @@ import type {
   HotspotId,
   Language,
   LightingEnv,
+  ModelId,
   ThemeMode,
 } from '../types/velox';
 import {
   CABIN_AMBIENT_PRESETS,
   CockpitOsDeck,
   DriveHudOverlay,
+  GuidedTourOverlay,
   PitLaneScenarioBar,
   syncDriveHudDomRefs,
   type DriveHudDomRefs,
@@ -100,6 +111,17 @@ import {
 const EvStudioBlueprint = lazy(() =>
   import('./EvStudioBlueprint').then((m) => ({ default: m.EvStudioBlueprint })),
 );
+
+const NEUTRAL_PIT_EFFECT: LivingPitCrewFrameEffect = {
+  carStanceDropM: 0,
+  carLaunchRakeRad: 0,
+  carWingOverride: false,
+  carWingAngleBoost: 0,
+  caliperAmberGlow: 0,
+  simulatedWheelSpeedKmh: 0,
+  aeroSmokeActive: false,
+  shadowsDirty: false,
+};
 
 export interface VeloxStageInspectorContext {
   scene: THREE.Scene;
@@ -128,11 +150,13 @@ export interface VeloxStage3DProps {
   lightingEnv: LightingEnv;
   driveModeActive: boolean;
   hotspotsEnabled: boolean;
+  guidedTourActive?: boolean;
   resetSignal?: number;
   zoomDeltaSeq?: { seq: number; delta: number };
   fpsHudRef?: RefObject<HTMLSpanElement | null>;
   onHotspotAction?: (id: HotspotId) => void;
   onChangeDriveMode?: (mode: DriveMode) => void;
+  onGuidedTourActiveChange?: (active: boolean) => void;
   onToggleHeadlights?: () => void;
   onToggleDoors?: () => void;
   onCaptureReady?: (captureFn: (() => HTMLCanvasElement | null) | null) => void;
@@ -213,11 +237,13 @@ export const VeloxStage3D = memo(function VeloxStage3D({
   lightingEnv,
   driveModeActive,
   hotspotsEnabled,
+  guidedTourActive = false,
   resetSignal = 0,
   zoomDeltaSeq,
   fpsHudRef,
   onHotspotAction,
   onChangeDriveMode,
+  onGuidedTourActiveChange,
   onToggleHeadlights,
   onToggleDoors,
   onCaptureReady,
@@ -231,6 +257,7 @@ export const VeloxStage3D = memo(function VeloxStage3D({
   const [cabinAmbient, setCabinAmbient] = useState<CabinAmbientId>('cobalt');
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [hoveredHotspot, setHoveredHotspot] = useState<HotspotId | null>(null);
+  const [guidedTourStopIndex, setGuidedTourStopIndex] = useState(0);
   const [pitCrewUiState, setPitCrewUiState] = useState<{
     activePhase: PitCrewPhaseId;
     autoCycle: boolean;
@@ -292,24 +319,47 @@ export const VeloxStage3D = memo(function VeloxStage3D({
   const hoveredHotspotRef = useRef<HotspotId | null>(null);
 
   const carContainerRef = useRef<THREE.Group | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
   const dynamicRefs = useRef<DynamicCarRefs | null>(null);
   const lightingRefs = useRef<LightingRefs | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const oledControllerRef = useRef<CockpitOledController | null>(null);
   const trackControllerRef = useRef<DriveTrackController | null>(null);
+  const trackLoadingRef = useRef(false);
   const pitCrewSystemRef = useRef<LivingPitCrewController | null>(null);
   const pitCrewDirectorRef = useRef<PitCrewDirectorState>(
     createInitialPitCrewState('engineer-brief', true),
   );
+  const guidedTourStateRef = useRef<GuidedTourState>(createInitialGuidedTourState(false));
+  const guidedTourSampleRef = useRef<GuidedTourPoseSample>({
+    yaw: CAMERA_PRESETS.hero.yaw,
+    pitch: CAMERA_PRESETS.hero.pitch,
+    radius: CAMERA_PRESETS.hero.radius,
+    lookX: CAMERA_PRESETS.hero.lookAt[0],
+    lookY: CAMERA_PRESETS.hero.lookAt[1],
+    lookZ: CAMERA_PRESETS.hero.lookAt[2],
+    stopIndex: 0,
+    stopId: 'nose-aero',
+    stopProgress: 0,
+    isGliding: false,
+    openDoorsHint: false,
+    spoilerHint: false,
+  });
   const triggerPhaseRenderRef = useRef<((phase: PitCrewPhaseId) => void) | null>(null);
+  const triggerTourRenderRef = useRef<(() => void) | null>(null);
   const pitCameraPinnedRef = useRef(false);
   const baseCaliperEmissiveHexRef = useRef<string>(spec.caliper.emissiveHex);
+  const builtGeometryKeyRef = useRef<string>('');
+  const builtModelIdRef = useRef<ModelId | null>(null);
+  const isExternalPausedRef = useRef(false);
   const pbrPackRef = useRef<VeloxPbrTexturePack | null>(null);
   const synthRef = useRef<EvHarmonicSynth | null>(null);
   const rotorTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const forgedCarbonTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const contactShadowTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const invalidateShadowsRef = useRef<() => void>(() => {});
+
+  const deferredSpec = useDeferredValue(spec);
 
   const specRef = useRef(spec);
   const themeRef = useRef(theme);
@@ -332,6 +382,7 @@ export const VeloxStage3D = memo(function VeloxStage3D({
   const fpsHudRefLatest = useRef(fpsHudRef);
   const onCaptureReadyRef = useRef(onCaptureReady);
   const onHotspotActionRef = useRef(onHotspotAction);
+  const onGuidedTourActiveChangeRef = useRef(onGuidedTourActiveChange);
   const onFpsTelemetryRef = useRef(onFpsTelemetry);
   const onStageContextReadyRef = useRef(onStageContextReady);
 
@@ -380,6 +431,7 @@ export const VeloxStage3D = memo(function VeloxStage3D({
   useEffect(() => { fpsHudRefLatest.current = fpsHudRef; }, [fpsHudRef]);
   useEffect(() => { onCaptureReadyRef.current = onCaptureReady; }, [onCaptureReady]);
   useEffect(() => { onHotspotActionRef.current = onHotspotAction; }, [onHotspotAction]);
+  useEffect(() => { onGuidedTourActiveChangeRef.current = onGuidedTourActiveChange; }, [onGuidedTourActiveChange]);
   useEffect(() => { onFpsTelemetryRef.current = onFpsTelemetry; }, [onFpsTelemetry]);
   useEffect(() => { onStageContextReadyRef.current = onStageContextReady; }, [onStageContextReady]);
 
@@ -424,6 +476,26 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     if (driveModeActive) {
       hoveredHotspotRef.current = null;
       setHoveredHotspot(null);
+      if (guidedTourStateRef.current.active) {
+        guidedTourStateRef.current = stopGuidedTour(guidedTourStateRef.current);
+        onGuidedTourActiveChangeRef.current?.(false);
+      }
+      if (!trackControllerRef.current && !trackLoadingRef.current && sceneRef.current) {
+        trackLoadingRef.current = true;
+        void import('../scene/driveTrackEnvironment')
+          .then(({ createDriveTrackEnvironment }) => {
+            trackLoadingRef.current = false;
+            const sc = sceneRef.current;
+            if (!sc || trackControllerRef.current) return;
+            const ctrl = createDriveTrackEnvironment();
+            trackControllerRef.current = ctrl;
+            sc.add(ctrl.root);
+            invalidateShadowsRef.current();
+          })
+          .catch(() => {
+            trackLoadingRef.current = false;
+          });
+      }
     } else {
       raceAutoThrottleRef.current = false;
       const fresh = createInitialDriveState(driveStateRef.current.raceRivalId);
@@ -434,6 +506,32 @@ export const VeloxStage3D = memo(function VeloxStage3D({
       synthRef.current?.stop();
     }
   }, [driveModeActive]);
+
+  useEffect(() => {
+    if (guidedTourActive && !driveModeActiveRef.current) {
+      if (!guidedTourStateRef.current.active) {
+        const o = orbitRef.current;
+        const next = startGuidedTour(
+          guidedTourStateRef.current,
+          {
+            yaw: o.currentYaw,
+            pitch: o.currentPitch,
+            radius: o.currentRadius,
+            lookX: o.currentLookX,
+            lookY: o.currentLookY,
+            lookZ: o.currentLookZ,
+          },
+          0,
+        );
+        guidedTourStateRef.current = next;
+        pitCameraPinnedRef.current = false;
+        setGuidedTourStopIndex(next.stopIndex);
+        triggerTourRenderRef.current?.();
+      }
+    } else if (!guidedTourActive && guidedTourStateRef.current.active) {
+      guidedTourStateRef.current = stopGuidedTour(guidedTourStateRef.current);
+    }
+  }, [guidedTourActive]);
 
   useEffect(() => {
     hotspotsEnabledRef.current = hotspotsEnabled;
@@ -466,6 +564,12 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     audioEnabledRef.current = audioEnabled;
     if (!synthRef.current) synthRef.current = new EvHarmonicSynth();
     const synth = synthRef.current;
+    const canPlayNow = shouldRunRafLoop({
+      isVisible: isVisibleRef.current,
+      isDocumentHidden: typeof document !== 'undefined' ? document.hidden : false,
+      isPaused: isExternalPausedRef.current,
+    });
+    synth.setExternalPaused(!canPlayNow);
     if (audioEnabled) {
       synth.setMuted(false);
       synth.start();
@@ -625,6 +729,10 @@ export const VeloxStage3D = memo(function VeloxStage3D({
   }, []);
 
   const handleSelectPitPhase = useCallback((phase: PitCrewPhaseId) => {
+    if (guidedTourStateRef.current.active) {
+      guidedTourStateRef.current = stopGuidedTour(guidedTourStateRef.current);
+      onGuidedTourActiveChangeRef.current?.(false);
+    }
     const next = selectPitCrewPhase(pitCrewDirectorRef.current, phase, false);
     pitCrewDirectorRef.current = next;
     setPitCrewUiState({ activePhase: next.activePhase, autoCycle: next.autoCycle });
@@ -652,6 +760,28 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     }
   }, []);
 
+  const handleSelectTourStop = useCallback((stopIndex: number) => {
+    const o = orbitRef.current;
+    const next = jumpToGuidedTourStop(guidedTourStateRef.current, stopIndex, {
+      yaw: o.currentYaw,
+      pitch: o.currentPitch,
+      radius: o.currentRadius,
+      lookX: o.currentLookX,
+      lookY: o.currentLookY,
+      lookZ: o.currentLookZ,
+    });
+    guidedTourStateRef.current = next;
+    pitCameraPinnedRef.current = false;
+    setGuidedTourStopIndex(next.stopIndex);
+    onGuidedTourActiveChangeRef.current?.(true);
+    triggerTourRenderRef.current?.();
+  }, []);
+
+  const handleExitGuidedTour = useCallback(() => {
+    guidedTourStateRef.current = stopGuidedTour(guidedTourStateRef.current);
+    onGuidedTourActiveChangeRef.current?.(false);
+  }, []);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -673,13 +803,13 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     const isSwiftShader = detectSwiftShader(renderer);
     const isIntegratedGpu = !isSwiftShader && detectIntegratedGpu(renderer);
     const renderTier = isSwiftShader ? 'balanced-swiftshader' : 'high-hardware';
-    const maxDpr = isSwiftShader ? 0.85 : isIntegratedGpu ? 1.25 : 1.5;
+    const maxDpr = isSwiftShader ? 0.78 : isIntegratedGpu ? 1.25 : 1.5;
     let adaptiveDprScale = 1.0;
     let currentDpr = 1.0;
     let slowGpuFrames = 0;
 
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isSwiftShader ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
 
@@ -718,6 +848,7 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
     const scene = new THREE.Scene();
+    sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(
       33,
       Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
@@ -728,22 +859,49 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     const L = buildShowroomStageRig(renderer, scene, isSwiftShader);
     lightingRefs.current = L;
 
-    const driveTrack = createDriveTrackEnvironment();
-    trackControllerRef.current = driveTrack;
-    scene.add(driveTrack.root);
-
     const carContainer = new THREE.Group();
     carContainerRef.current = carContainer;
     scene.add(carContainer);
 
-    const livingPitCrew = createLivingPitCrewSystem(specRef.current.model.id);
-    pitCrewSystemRef.current = livingPitCrew;
-    scene.add(livingPitCrew.root);
+    // Strictly lazy-load heavy Living Pit Crew actors sub-builder so first hero car frame paints immediately
+    void import('../scene/livingPitCrewActors')
+      .then(({ createLivingPitCrewSystem }) => {
+        if (isDisposed) return;
+        const loadedPitCrew = createLivingPitCrewSystem(specRef.current.model.id);
+        pitCrewSystemRef.current = loadedPitCrew;
+        scene.add(loadedPitCrew.root);
+        loadedPitCrew.snapToPhase(pitCrewDirectorRef.current.activePhase, 1.0);
+        loadedPitCrew.update({
+          phase: pitCrewDirectorRef.current.activePhase,
+          dtSec: 0.016,
+          elapsed,
+          windTunnelExternal: !driveModeActiveRef.current && windTunnelRef.current,
+          isDriveMode: driveModeActiveRef.current,
+          isLightTheme: themeRef.current === 'light',
+          reducedMotion: reducedMotionRef.current,
+        });
+        invalidateShadowsRef.current();
+        perfGuard.skipNextFrames(2);
+        if (isSwiftShader && !driveModeActiveRef.current) {
+          renderer.shadowMap.needsUpdate = true;
+          renderer.render(scene, camera);
+        } else {
+          try {
+            renderer.compile(scene, camera);
+          } catch {
+            // Ignore headless shader compile quirks
+          }
+        }
+      })
+      .catch(() => {
+        // Non-fatal fallback: hypercar hero stage continues at 60 FPS
+      });
 
     triggerPhaseRenderRef.current = (phase: PitCrewPhaseId) => {
       if (isDisposed || driveModeActiveRef.current) return;
+      const crew = pitCrewSystemRef.current;
       if (isSwiftShader) {
-        livingPitCrew.snapToPhase(phase, 1.0);
+        crew?.snapToPhase(phase, 1.0);
         const o = orbitRef.current;
         o.currentYaw = o.targetYaw;
         o.currentPitch = o.targetPitch;
@@ -758,15 +916,17 @@ export const VeloxStage3D = memo(function VeloxStage3D({
           o.currentLookZ + Math.cos(o.currentYaw) * horizontalR,
         );
         camera.lookAt(o.currentLookX, o.currentLookY, o.currentLookZ);
-        const eff = livingPitCrew.update({
-          phase,
-          dtSec: 0.05,
-          elapsed: elapsed + 0.35,
-          windTunnelExternal: windTunnelRef.current,
-          isDriveMode: false,
-          isLightTheme: themeRef.current === 'light',
-          reducedMotion: reducedMotionRef.current,
-        });
+        const eff = crew
+          ? crew.update({
+              phase,
+              dtSec: 0.05,
+              elapsed: elapsed + 0.35,
+              windTunnelExternal: windTunnelRef.current,
+              isDriveMode: false,
+              isLightTheme: themeRef.current === 'light',
+              reducedMotion: reducedMotionRef.current,
+            })
+          : NEUTRAL_PIT_EFFECT;
         const dynNow = dynamicRefs.current;
         if (dynNow) {
           dynNow.chassisPivot.position.y = 0.36 - eff.carStanceDropM;
@@ -790,7 +950,49 @@ export const VeloxStage3D = memo(function VeloxStage3D({
         renderer.shadowMap.needsUpdate = true;
         renderer.render(scene, camera);
       } else {
-        livingPitCrew.snapToPhase(phase, 0.22);
+        crew?.snapToPhase(phase, 0.22);
+      }
+    };
+
+    triggerTourRenderRef.current = () => {
+      if (isDisposed || driveModeActiveRef.current || !guidedTourStateRef.current.active) return;
+      if (isSwiftShader) {
+        perfGuard.skipNextFrames(2);
+        const curTour = guidedTourStateRef.current;
+        const snappedState: GuidedTourState = {
+          ...curTour,
+          stopElapsedSec: Math.max(curTour.stopElapsedSec, 1.9),
+        };
+        guidedTourStateRef.current = snappedState;
+        const sample = sampleGuidedTourPose(snappedState, guidedTourSampleRef.current);
+        const o = orbitRef.current;
+        o.targetYaw = o.currentYaw = sample.yaw;
+        o.targetPitch = o.currentPitch = sample.pitch;
+        o.targetRadius = o.currentRadius = sample.radius;
+        o.targetLookX = o.currentLookX = sample.lookX;
+        o.targetLookY = o.currentLookY = sample.lookY;
+        o.targetLookZ = o.currentLookZ = sample.lookZ;
+        const horizontalR = o.currentRadius * Math.cos(o.currentPitch);
+        camera.position.set(
+          o.currentLookX + Math.sin(o.currentYaw) * horizontalR,
+          o.currentLookY + Math.sin(o.currentPitch) * o.currentRadius,
+          o.currentLookZ + Math.cos(o.currentYaw) * horizontalR,
+        );
+        camera.lookAt(o.currentLookX, o.currentLookY, o.currentLookZ);
+        const dynNow = dynamicRefs.current;
+        if (dynNow) {
+          const wantDoors = openDoorsRef.current || sample.openDoorsHint;
+          dynNow.leftDoorPivot.rotation.x = wantDoors ? 1.85 : 0.0;
+          dynNow.rightDoorPivot.rotation.x = wantDoors ? -1.85 : 0.0;
+          dynNow.doorStruts.forEach((strut) => { strut.visible = wantDoors; });
+          dynNow.doorShellMeshes.forEach((mesh) => { mesh.visible = wantDoors; });
+          if (sample.spoilerHint || spoilerRef.current) {
+            dynNow.spoilerGroup.position.y = dynNow.spoilerBaseY + 0.22;
+            dynNow.spoilerGroup.rotation.z = 0.34;
+          }
+        }
+        renderer.shadowMap.needsUpdate = true;
+        renderer.render(scene, camera);
       }
     };
 
@@ -852,7 +1054,7 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     resizeObserver.observe(container);
 
     const perfGuard = new ClientPerfTelemetryGuard({
-      skipFirstN: 5,
+      skipFirstN: 2,
       windowSize: 16,
       domUpdateStride: 2,
       tierLabel: isSwiftShader ? 'SW' : 'GPU',
@@ -942,6 +1144,10 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     const onPointerDown = (e: PointerEvent) => {
       if (driveModeActiveRef.current) return;
       pitCameraPinnedRef.current = false;
+      if (guidedTourStateRef.current.active) {
+        guidedTourStateRef.current = stopGuidedTour(guidedTourStateRef.current);
+        onGuidedTourActiveChangeRef.current?.(false);
+      }
       orbitRef.current.dragging = true;
       orbitRef.current.lastX = e.clientX;
       orbitRef.current.lastY = e.clientY;
@@ -1160,7 +1366,7 @@ export const VeloxStage3D = memo(function VeloxStage3D({
         carContainer.position.set(0, 0, driveState.lateralOffsetM);
 
         const rival = DRIVE_GHOST_RIVALS[driveState.raceRivalId];
-        driveTrack.update(driveState, wallDtSec, elapsed, rival.accentHex, true, true);
+        trackControllerRef.current?.update(driveState, wallDtSec, elapsed, rival.accentHex, true, true);
 
         if (audioEnabledRef.current && synthRef.current) {
           synthRef.current.updateTelemetry(driveState.speedKmh, Math.abs(driveState.longitudinalG));
@@ -1232,11 +1438,31 @@ export const VeloxStage3D = memo(function VeloxStage3D({
           setDriveTelemetry(driveState);
         }
       } else {
-        driveTrack.update(driveState, dtSec, elapsed, '#22d3ee', false, headlightsRef.current);
+        trackControllerRef.current?.update(driveState, dtSec, elapsed, '#22d3ee', false, headlightsRef.current);
         carContainer.position.set(0, 0, 0);
 
+        if (audioEnabledRef.current && synthRef.current) {
+          synthRef.current.updateTelemetry(rollingSpeedRef.current, 0.14);
+        }
+
         const o = orbitRef.current;
-        if (
+        let tourActiveNow = guidedTourStateRef.current.active && !isCockpitPov;
+        if (tourActiveNow) {
+          const prevStopIdx = guidedTourStateRef.current.stopIndex;
+          const nextTour = stepGuidedTour(guidedTourStateRef.current, wallDtSec, reducedMotion);
+          guidedTourStateRef.current = nextTour;
+          if (nextTour.stopIndex !== prevStopIdx) {
+            setGuidedTourStopIndex(nextTour.stopIndex);
+            invalidateShadows();
+          }
+          const tourSample = sampleGuidedTourPose(nextTour, guidedTourSampleRef.current);
+          o.targetYaw = tourSample.yaw;
+          o.targetPitch = tourSample.pitch;
+          o.targetRadius = tourSample.radius;
+          o.targetLookX = tourSample.lookX;
+          o.targetLookY = tourSample.lookY;
+          o.targetLookZ = tourSample.lookZ;
+        } else if (
           autoRotateRef.current &&
           !pitCameraPinnedRef.current &&
           !reducedMotion &&
@@ -1246,7 +1472,10 @@ export const VeloxStage3D = memo(function VeloxStage3D({
           o.targetYaw += 0.145 * dtSec;
         }
 
-        const camAlpha = frameDamping(cameraPresetRef.current === 'cockpit' ? 11.5 : 7.5, dtSec);
+        const camAlpha = frameDamping(
+          cameraPresetRef.current === 'cockpit' ? 11.5 : tourActiveNow ? 9.5 : 7.5,
+          dtSec,
+        );
         if (isCockpitPov && dyn) {
           const targetY = Math.min(dyn.canopyPeakY - 0.11, dyn.dashBaseY + 0.29);
           currentCamX += (0.34 - currentCamX) * camAlpha;
@@ -1295,15 +1524,18 @@ export const VeloxStage3D = memo(function VeloxStage3D({
         }
       }
 
-      const pitEffect = livingPitCrew.update({
-        phase: pitCrewDirectorRef.current.activePhase,
-        dtSec,
-        elapsed,
-        windTunnelExternal: !isDrive && windTunnelRef.current,
-        isDriveMode: isDrive,
-        isLightTheme: themeRef.current === 'light',
-        reducedMotion,
-      });
+      const pitCrewNow = pitCrewSystemRef.current;
+      const pitEffect = pitCrewNow
+        ? pitCrewNow.update({
+            phase: pitCrewDirectorRef.current.activePhase,
+            dtSec,
+            elapsed,
+            windTunnelExternal: !isDrive && windTunnelRef.current,
+            isDriveMode: isDrive,
+            isLightTheme: themeRef.current === 'light',
+            reducedMotion,
+          })
+        : NEUTRAL_PIT_EFFECT;
       if (pitEffect.shadowsDirty) {
         invalidateShadows();
       }
@@ -1358,8 +1590,9 @@ export const VeloxStage3D = memo(function VeloxStage3D({
         }
 
         const airBrake = isDrive && driveState.airBrakeActive;
+        const tourSpoilerHint = !isDrive && guidedTourStateRef.current.active && guidedTourSampleRef.current.spoilerHint;
         const wingDeployed =
-          airBrake || spoilerRef.current || (!isDrive && pitEffect.carWingOverride) || effectiveAeroSpeed > 120;
+          airBrake || spoilerRef.current || tourSpoilerHint || (!isDrive && pitEffect.carWingOverride) || effectiveAeroSpeed > 120;
         const velocityRatio = Math.max(0, Math.min(1, (effectiveAeroSpeed - 80) / 180));
         const targetSpoilerY = airBrake
           ? dyn.spoilerBaseY + 0.27
@@ -1401,7 +1634,8 @@ export const VeloxStage3D = memo(function VeloxStage3D({
           (!isDrive ? pitEffect.caliperAmberGlow * 2.6 : 0);
         dyn.caliperMat.emissiveIntensity += (targetCaliperEmissive - dyn.caliperMat.emissiveIntensity) * mechAlpha;
 
-        const doorsOpen = openDoorsRef.current && (!isDrive || driveState.speedKmh < 15);
+        const tourDoorsHint = !isDrive && guidedTourStateRef.current.active && guidedTourSampleRef.current.openDoorsHint;
+        const doorsOpen = (openDoorsRef.current || tourDoorsHint) && (!isDrive || driveState.speedKmh < 15);
         dyn.leftDoorPivot.rotation.x += ((doorsOpen ? 1.85 : 0.0) - dyn.leftDoorPivot.rotation.x) * mechAlpha;
         dyn.rightDoorPivot.rotation.x += ((doorsOpen ? -1.85 : 0.0) - dyn.rightDoorPivot.rotation.x) * mechAlpha;
         const showDoorWings = Math.abs(dyn.leftDoorPivot.rotation.x) > 0.08;
@@ -1481,6 +1715,8 @@ export const VeloxStage3D = memo(function VeloxStage3D({
           warmupFramesSkipped: perfSnap.warmupFramesSkipped,
           heroLineOfSightRatio: cachedSceneSummary.losRatio,
           heroLineOfSightClear: cachedSceneSummary.losRatio >= 0.6,
+          guidedTourActive: guidedTourStateRef.current.active,
+          guidedTourStop: guidedTourSampleRef.current.stopId,
           disposed: false,
         };
       }
@@ -1530,13 +1766,13 @@ export const VeloxStage3D = memo(function VeloxStage3D({
 
     scheduleOrPause = () => {
       if (isDisposed) return;
-      if (
-        shouldRunRafLoop({
-          isVisible: isVisibleRef.current,
-          isDocumentHidden: document.hidden,
-          isPaused: isExternalPaused,
-        })
-      ) {
+      const canRun = shouldRunRafLoop({
+        isVisible: isVisibleRef.current,
+        isDocumentHidden: document.hidden,
+        isPaused: isExternalPaused,
+      });
+      synthRef.current?.setExternalPaused(!canRun);
+      if (canRun) {
         if (rafId === 0 && paceTimerId === 0) {
           lastTimestamp = performance.now();
           rafId = window.requestAnimationFrame(animate);
@@ -1557,6 +1793,7 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     const onExternalPause = (ev: Event) => {
       const detail = (ev as CustomEvent<{ paused?: boolean }>).detail;
       isExternalPaused = Boolean(detail?.paused);
+      isExternalPausedRef.current = isExternalPaused;
       scheduleOrPause();
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -1592,9 +1829,12 @@ export const VeloxStage3D = memo(function VeloxStage3D({
       synthRef.current?.dispose();
       synthRef.current = null;
       triggerPhaseRenderRef.current = null;
-      livingPitCrew.dispose();
+      triggerTourRenderRef.current = null;
+      pitCrewSystemRef.current?.dispose();
       pitCrewSystemRef.current = null;
-      driveTrack.dispose();
+      trackControllerRef.current?.dispose();
+      trackControllerRef.current = null;
+      sceneRef.current = null;
       disposeObjectTree(scene);
       pbrPack.dispose();
       oledCtrl.dispose();
@@ -1608,11 +1848,32 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     };
   }, []);
 
+  // Zero-stutter fast-path: update Paint GLSL uniforms, Caliper & Interior colors IN-PLACE (<0.05ms, 0 geometry rebuild!)
+  useEffect(() => {
+    const dyn = dynamicRefs.current;
+    if (!dyn) return;
+    applyPaintToCarMaterial(dyn.paintMat, spec.paint);
+    dyn.caliperMat.color.set(spec.caliper.hex);
+    dyn.caliperMat.emissive.set(spec.caliper.emissiveHex);
+    const nextBaseEmissive = spec.caliper.id === 'obsidian' ? 0.08 : 0.36;
+    dyn.baseCaliperEmissive = nextBaseEmissive;
+    baseCaliperEmissiveHexRef.current = spec.caliper.emissiveHex;
+    dyn.interiorMat.color.set(spec.interior.swatchPrimary);
+    dyn.interiorAccentMat.color.set(spec.interior.swatchSecondary);
+  }, [spec.paint, spec.caliper, spec.interior]);
+
+  // Deferred structural geometry rebuild ONLY when model, rim, aero kit, wheel style, or FSD pod changes
   useEffect(() => {
     const carContainer = carContainerRef.current;
     const oledCtrl = oledControllerRef.current;
     const pbrPack = pbrPackRef.current;
     if (!carContainer || !oledCtrl || !pbrPack) return;
+
+    const nextGeoKey = `${deferredSpec.model.id}:${deferredSpec.rim.size}:${deferredSpec.aeroPackage.id}:${deferredSpec.wheelStyle.id}:${deferredSpec.autonomousFsd ? '1' : '0'}`;
+    if (builtGeometryKeyRef.current === nextGeoKey && dynamicRefs.current) {
+      return;
+    }
+    builtGeometryKeyRef.current = nextGeoKey;
 
     while (carContainer.children.length > 0) {
       const child = carContainer.children[0];
@@ -1621,7 +1882,7 @@ export const VeloxStage3D = memo(function VeloxStage3D({
     }
 
     const { group, refs } = buildVeloxHypercarGroup(
-      spec,
+      deferredSpec,
       oledCtrl.texture,
       rotorTextureRef.current,
       forgedCarbonTextureRef.current,
@@ -1662,10 +1923,19 @@ export const VeloxStage3D = memo(function VeloxStage3D({
 
     carContainer.add(group);
     dynamicRefs.current = refs;
-    baseCaliperEmissiveHexRef.current = spec.caliper.emissiveHex;
-    pitCrewSystemRef.current?.rebuildForModel(spec.model.id);
+    applyPaintToCarMaterial(refs.paintMat, specRef.current.paint);
+    refs.caliperMat.color.set(specRef.current.caliper.hex);
+    refs.caliperMat.emissive.set(specRef.current.caliper.emissiveHex);
+    refs.baseCaliperEmissive = specRef.current.caliper.id === 'obsidian' ? 0.08 : 0.36;
+    refs.interiorMat.color.set(specRef.current.interior.swatchPrimary);
+    refs.interiorAccentMat.color.set(specRef.current.interior.swatchSecondary);
+    baseCaliperEmissiveHexRef.current = specRef.current.caliper.emissiveHex;
+    if (builtModelIdRef.current !== deferredSpec.model.id) {
+      builtModelIdRef.current = deferredSpec.model.id;
+      pitCrewSystemRef.current?.rebuildForModel(deferredSpec.model.id);
+    }
     invalidateShadowsRef.current();
-  }, [spec]);
+  }, [deferredSpec]);
 
   useEffect(() => {
     const L = lightingRefs.current;
@@ -1754,6 +2024,15 @@ export const VeloxStage3D = memo(function VeloxStage3D({
           )}
         </button>
       </div>
+
+      {!driveModeActive && cameraPreset !== 'cockpit' && guidedTourActive && (
+        <GuidedTourOverlay
+          lang={lang}
+          activeStopIndex={guidedTourStopIndex}
+          onSelectStop={handleSelectTourStop}
+          onStopTour={handleExitGuidedTour}
+        />
+      )}
 
       {!driveModeActive && cameraPreset !== 'cockpit' && (
         <PitLaneScenarioBar

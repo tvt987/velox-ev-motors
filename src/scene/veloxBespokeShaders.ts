@@ -483,18 +483,34 @@ const CAR_PAINT_FRAGMENT = /* glsl */ `
   }
 `;
 
+const PAINT_IRIDESCENT_HEX: Record<string, number> = {
+  cobalt: 0x38bdf8,
+  obsidian: 0x60a5fa,
+  glacier: 0xe0f2fe,
+  lime: 0x34d399,
+  tungsten: 0xfbbf24,
+  magma: 0xfb923c,
+};
+
+export function applyPaintToCarMaterial(
+  mat: THREE.ShaderMaterial,
+  paint: PaintOption,
+): void {
+  const baseUniform = mat.uniforms.uBaseColor?.value as THREE.Color | undefined;
+  const accentUniform = mat.uniforms.uAccentColor?.value as THREE.Color | undefined;
+  const iridUniform = mat.uniforms.uIridescentColor?.value as THREE.Color | undefined;
+  if (baseUniform) baseUniform.set(paint.hex);
+  if (accentUniform) accentUniform.set(paint.accentHex);
+  if (iridUniform) iridUniform.setHex(PAINT_IRIDESCENT_HEX[paint.id] ?? 0x38bdf8);
+  if (mat.uniforms.uRoughness) {
+    mat.uniforms.uRoughness.value = Math.max(0.12, Math.min(0.26, paint.roughness));
+  }
+}
+
 export function createCarPaintFlakeIridescentMaterial(paint: PaintOption): THREE.ShaderMaterial {
   const base = new THREE.Color(paint.hex);
   const accent = new THREE.Color(paint.accentHex);
-  const iridMap: Record<string, number> = {
-    cobalt: 0x38bdf8,
-    obsidian: 0x60a5fa,
-    glacier: 0xe0f2fe,
-    lime: 0x34d399,
-    tungsten: 0xfbbf24,
-    magma: 0xfb923c,
-  };
-  const irid = new THREE.Color(iridMap[paint.id] ?? 0x38bdf8);
+  const irid = new THREE.Color(PAINT_IRIDESCENT_HEX[paint.id] ?? 0x38bdf8);
 
   const mat = new THREE.ShaderMaterial({
     vertexShader: CAR_PAINT_VERTEX,

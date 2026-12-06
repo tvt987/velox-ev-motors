@@ -268,6 +268,16 @@ export const WorkbenchDeep = memo(function WorkbenchDeep({
     [deferredTradeInInput, spec.totalPriceVnd],
   );
 
+  const tcoInputDisplay: TcoInput = useMemo(
+    () => ({
+      ...tcoUserPrefs,
+      petrolLPer100Km: spec.model.comparablePetrolLPer100Km,
+      comparablePetrolPriceVnd: spec.model.comparablePetrolPriceVnd,
+      evEnergyKwhPer100Km: physics.consumptionKwhPer100Km,
+    }),
+    [tcoUserPrefs, spec.model, physics.consumptionKwhPer100Km],
+  );
+
   const tcoInput: TcoInput = useMemo(
     () => ({
       ...deferredTcoUserPrefs,
@@ -283,6 +293,15 @@ export const WorkbenchDeep = memo(function WorkbenchDeep({
     [spec.totalPriceVnd, tcoInput],
   );
 
+  const loanInputDisplay: AutoLoanInput = useMemo(
+    () => ({
+      ...loanUserPrefs,
+      vehiclePriceVnd: spec.totalPriceVnd,
+      tradeInCreditVnd: tradeIn.appliedTradeInCreditVnd,
+    }),
+    [loanUserPrefs, spec.totalPriceVnd, tradeIn.appliedTradeInCreditVnd],
+  );
+
   const loanInput: AutoLoanInput = useMemo(
     () => ({
       ...deferredLoanUserPrefs,
@@ -293,6 +312,19 @@ export const WorkbenchDeep = memo(function WorkbenchDeep({
   );
 
   const loan = useMemo(() => computeAutoLoan(loanInput), [loanInput]);
+
+  const fleetInputDisplay: FleetLeasingInput = useMemo(
+    () => ({
+      fleetSize: fleetUserPrefs.fleetSize,
+      leaseTermMonths: fleetUserPrefs.leaseTermMonths,
+      annualKmPerVehicle: tcoUserPrefs.annualKm,
+      electricityVndPerKwh: tcoUserPrefs.electricityVndPerKwh,
+      petrolVndPerLiter: tcoUserPrefs.petrolVndPerLiter,
+      applyVnEvTaxExemption: tcoUserPrefs.applyVnEvTaxExemption,
+      registrationTaxRatePct: tcoUserPrefs.registrationTaxRatePct,
+    }),
+    [fleetUserPrefs, tcoUserPrefs],
+  );
 
   const fleetInput: FleetLeasingInput = useMemo(
     () => ({
@@ -469,13 +501,13 @@ export const WorkbenchDeep = memo(function WorkbenchDeep({
           {activeLabTab === 'finance' && (
             <FinanceTcoSection
               spec={spec}
-              tcoInput={tcoInput}
+              tcoInput={tcoInputDisplay}
               tco={tco}
               tradeInInput={tradeInInput}
               tradeIn={tradeIn}
-              loanInput={loanInput}
+              loanInput={loanInputDisplay}
               loan={loan}
-              fleetInput={fleetInput}
+              fleetInput={fleetInputDisplay}
               fleet={fleet}
               taxShieldInput={taxShieldInput}
               taxShield={taxShield}
