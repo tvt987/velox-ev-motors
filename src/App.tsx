@@ -38,6 +38,7 @@ import type {
 import { resolveStudioShortcutAction } from './utils/studioMotion';
 
 const WorkbenchDeep = lazy(() => import('./components/WorkbenchDeep'));
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 const STORAGE_KEYS = {
   lang: 'velox:lang',
@@ -437,6 +438,10 @@ export function App() {
 
           {/* Right Controls */}
           <div className="flex shrink-0 items-center gap-1.5">
+            <Suspense fallback={null}>
+              <ProjectDocsDrawer lang={lang} />
+            </Suspense>
+
             <button
               type="button"
               data-testid="btn-copy-share-link"
