@@ -359,7 +359,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
-      {/* Single <= 50px (48px h-12) Showroom Masthead — Zero backdrop-blur */}
+      {/* Single <= 50px (48px h-12) Showroom Masthead — Zero */}
       <header className="no-print sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]">
         <div className="mx-auto flex h-12 max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-4">
           {/* Brand Wordmark + Live Build Code & Total Price */}

@@ -396,7 +396,7 @@ export function ConfiguratorStudio({
           {/* Left: Persistent Single-Canvas WebGL2 Stage (>= 65% width, >= 600px canvas height) */}
           <div className="min-w-0">
             <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-              {/* Docked Stage Mode & Telemetry Bar (0px canvas occlusion, 0 backdrop-blur) */}
+              {/* Docked Stage Mode & Telemetry Bar (0px canvas occlusion, 0) */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[#070b13] px-3 py-1.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span
